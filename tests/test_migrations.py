@@ -111,9 +111,19 @@ def test_cli_migrate_backs_up_an_existing_database_and_sync_needs_it(repo, capsy
     assert cli.main(["migrate", "--status"]) == 0
     assert not paths.db_path().exists()
     old_database(paths.db_path())
-    if migrations.LATEST > 1:
-        assert cli.main(["migrate"]) == 0
-        assert len(list(paths.backup_dir().glob("gamekit-schema1-*.sqlite"))) == 1
+    assert cli.main(["migrate"]) == 0
+    assert len(list(paths.backup_dir().glob("gamekit-schema1-*.sqlite"))) == 1
     assert cli.main(["migrate"]) == 0
     assert "up to date" in capsys.readouterr().out
     assert cli.main(["sync"]) == 0
+
+
+def test_step_2_adds_git_diff_sha_to_a_schema_1_database(tmp_path):
+    path = tmp_path / "g.sqlite"
+    old_database(path)
+    sqlite3.connect(path).execute("INSERT INTO run (suite, suite_version, stream, stream_version, started, status) "
+                                  "VALUES ('s', 'v', 't', 'v', 'now', 'done')").connection.commit()
+    con = db.open_raw(path)
+    assert migrations.migrate(con, log=lambda *a: None)[0] == (2, {"columns added": 1})
+    assert con.execute("SELECT git_diff_sha FROM run").fetchall()[0][0] is None
+    assert migrations._git_diff_sha(con) == {}        # by state: the column is there, nothing to do

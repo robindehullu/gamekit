@@ -194,4 +194,16 @@ def _schema_1(con):
     return {"tables added": len(_tables(con) - before)}
 
 
+# ---------- step 2: the sha of the uncommitted code a run used ----------
+
+@step(2, "run.git_diff_sha: the sha of the uncommitted code a run used")
+def _git_diff_sha(con):
+    """run.git_diff_sha (code_state.code_state's diff_sha): NULL when the code was clean (git_dirty 0) or for a run
+    from before this step; with git_dirty 1 it tells runs made with the same uncommitted code from others."""
+    if "git_diff_sha" in {r[1] for r in con.execute("PRAGMA table_info(run)")}:
+        return {}
+    con.execute("ALTER TABLE run ADD COLUMN git_diff_sha TEXT")
+    return {"columns added": 1}
+
+
 LATEST = max(STEPS)

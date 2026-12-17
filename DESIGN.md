@@ -41,7 +41,11 @@ schema is refused by every command that opens it, with "run `gamekit migrate`". 
 changes its shape, in numbered steps (`gamekit/migrations.py`, modelled on evalkit's): each step runs in one
 transaction, checks the state it changes (a table or column that is already there is left alone), and stamps its number
 in `meta.schema_version` last, so a step that fails leaves the version before. Before it changes an existing file,
-`migrate` copies it to `data/backups/`. No step runs while a run is unfinished. Why now: the first real pass is not in
+`migrate` copies it to `data/backups/`. No step runs while a run is unfinished.
+
+**Which code made a run**: `run.git_commit`, `run.git_dirty` and `run.git_diff_sha` (`gamekit/code_state.py`, as in
+evalkit). Only the code counts (`gamekit/`, `pyproject.toml`, `uv.lock`, `site.toml`); specs have versions of their own.
+A dirty run keeps the sha of its uncommitted changes, so runs made with the same uncommitted code can be grouped. Why now: the first real pass is not in
 the database yet, and every change to the tables after it needs a step that carries the rows along.
 
 ## Drivers: how a scenario is played

@@ -37,6 +37,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Spec loading, checks and version hashes | `gamekit/specs.py` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
 | Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |
+| Which code produced a run (commit, dirty, sha of the uncommitted diff) | `gamekit/code_state.py` |
 | Where the repo root is | `gamekit/paths.py` |
 | This machine's values (Steam library, Sunshine address, clients) | `site.toml`, read only by `gamekit/site_config.py` |
 | Opening the database (`connect` only opens) | `gamekit/db.py` |
