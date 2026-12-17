@@ -60,8 +60,11 @@ Rules that came from mistakes (shared note `setup-game-tuning`), built in rather
 
 - **Prove the benchmark ran**: a pass stores a results screenshot or the game's own result file; without one it is
   invalid. Cyberpunk's flag once measured the intro screens.
-- **Prove the setting is active**, by readout, not by file: a config may list `readout` checks (DLSS indicator,
-  render size) the driver must confirm.
+- **Prove the setting is active**, by readout, not by file. A config's `readout` checks are typed: a log line where
+  the game or the translation layer prints one (DXVK-NVAPI, NGX, the game's own log), else a region of a screenshot
+  compared with a stored reference image, which is part of the spec's version. The driver runs every check during
+  the pass, without a person; a pass whose check fails or cannot run is invalid. Logs come first because a
+  screenshot check breaks when an overlay, the HUD scale or the resolution changes.
 - **Never cut "the longest frame"**: only a known hitch, by size, and every frame over 60 ms is listed with its time.
 - **Record other load**: the sampler logs whether evalkit (`evalkit run`, pytest, llama-server) ran during the pass.
   Under 5% is noise between launches.
@@ -72,24 +75,38 @@ Rules that came from mistakes (shared note `setup-game-tuning`), built in rather
 - **Host** (desktop): runs the game, the drivers, the sampler and the database.
 - **Client** (Legion 5 Pro today; Y530 and MacBook later): runs Moonlight, in a hidden Xwayland window for
   benchmarks (`~/legion-perf-setup/hidden-stream.sh` today), and returns Moonlight's statistics.
-- The desktop's evalkit queue has priority. A run needs `desk --gaming` (queue held, models unloaded) and refuses to
-  start otherwise.
+**Who drives a stream run: the client.** The client runs `gamekit client run ...`: it opens the stream, calls
+`gamekit run` on the desktop over SSH, and when the stream ends sends its Moonlight log to the desktop, which stores
+it with the run. A run without a stream starts on the desktop. Why the client: the desktop cannot reach the clients
+(checked 2026-12-17: `legion-5pro` does not resolve from the desktop, and the desktop has no key for it), and today's
+scripts already work this way, so it needs no new key or fixed address. The database stays on the desktop; a client
+only plays the stream and hands back its log.
 
-**Open decision: who drives a stream run.** Today the 5 Pro drives (it opens the stream, then calls the desktop over
-SSH), because the desktop cannot reach the 5 Pro (checked 2026-12-17: `legion-5pro` does not resolve from the
-desktop, and the desktop has no key for it). Options: (a) the client runs `gamekit client run ...`, which opens the
-stream and calls `gamekit run` on the desktop, then uploads the Moonlight log; (b) give the desktop a key for the
-clients and drive everything from the desktop. (a) needs nothing new and matches today's scripts.
+**How a run gets the GPU: `desk --gaming`, no gamekit queue yet.** evalkit's queue has priority. `gamekit run`
+checks that `desk on --gaming` holds that queue (models unloaded) and refuses to start otherwise; it never takes or
+releases the hold itself. A queue of game runs, one that takes the hold, waits for evalkit's running suite and
+releases the hold when done, comes later. It stays out of evalkit's worker, so the two repos are not tied to each
+other's releases.
+
+## Hardware readings: one package shared with evalkit
+
+Both repos read the hardware through one small package in `~/bench`: evalkit's `hw.py` (the only caller of
+`nvidia-smi` and reader of `/proc/meminfo` and hwmon), with the 1 Hz sampler gamekit needs on top
+(`benchlib.Sampler`). Why one package rather than a copy: a readout that changes (a driver that prints another
+column) is then fixed once, which is why evalkit gave `hw.py` one owner in the first place. The cost: a change there
+can break evalkit's queue, so the package is tested from both repos. gamekit depends on it first. evalkit moves to
+it in a change of its own (its queue worker has to be restarted on the new code); until then evalkit's `hw.py` is the
+original, and the package copies it without changing it.
 
 ## Porting plan
 
-1. `benchlib.Sampler` -> `gamekit/hw.py` (the only caller of `nvidia-smi` and reader of `/proc` and hwmon, as in
-   evalkit).
+1. The shared hardware package (above): evalkit's `hw.py` plus `benchlib.Sampler`; gamekit depends on it, evalkit
+   moves to it in its own change.
 2. Cyberpunk `cli` driver from `cp2077-bench.py` + `cp2077-stream-run.py` (game on `/mnt/nvme`, wait for Steam's
    "Game process removed" before relaunching).
 3. Horizon `menu` driver from `hzd-bench.py` (screen references, VRAM-drop end marker, 175 s window).
 4. `run` writes passes and frames; `recompute` refreshes metrics for a new metrics version.
-5. Client side and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`).
+5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`).
 6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as
    `provenance: imported:<source>`, never rerunnable.
-7. Later: a queue shared with evalkit's GPU, or at least one that waits for it, and a dashboard tab.
+7. Later: a gamekit queue that takes the gaming hold itself, and a dashboard tab.
