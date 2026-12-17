@@ -30,6 +30,14 @@ measured with the stream closed and open, at several bitrates, on more than one 
 being tuned. Folding it into the config would multiply configs (config x bitrate x client). So a run names both, and
 `streams/no-stream.yaml` is the explicit "nothing open" case, never a missing value.
 
+**The environment** (`gamekit/environment.py`) is one snapshot per run, stored once per distinct content in the
+`environment` table by the sha256 of its JSON: the card and its driver (through `hardware_readings`), the kernel, the
+MangoHud package version, the BSSID of `[host] wifi_interface`, the hardware-readings checkout's commit, and per game
+of the run Steam's build id (`appmanifest_<app id>.acf`), the Proton version that last ran its prefix
+(`compatdata/<app id>/version`) and the version of every `nvngx_dlss*.dll` in its folder (read from the DLL's version
+resource, so a swapped DLL shows). `gamekit environment` prints it. `run` stores it with its run row, once `run`
+writes rows (porting plan, step 4).
+
 **Why the access point is in the environment.** On 2026-12-16 a weak access point turned a stream test into a Wi-Fi
 test (up to 86% of frames lost). The BSSID the desktop is associated with is captured per run, and a report must
 never compare stream runs across access points without saying so.

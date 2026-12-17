@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import db, drivers, metrics, migrations, paths, specs, sync
+from . import code_state, db, drivers, environment, metrics, migrations, paths, specs, sync
 from .collectors import mangohud, moonlight
 
 
@@ -99,6 +99,18 @@ def cmd_run(a):
     return 0
 
 
+def cmd_environment(a):
+    sp = specs.load()
+    names = a.game or sorted(sp["game"])
+    unknown = [g for g in names if g not in sp["game"]]
+    if unknown:
+        raise specs.SpecError(f"unknown game(s) {', '.join(unknown)}; games/ has {', '.join(sorted(sp['game']))}")
+    snap = environment.capture({g: sp["game"][g].data for g in names})
+    print(json.dumps(snap, indent=1, sort_keys=True))
+    print(f"hash {environment.snapshot_hash(snap)}")
+    return 0
+
+
 def cmd_metrics(a):
     p = Path(a.file)
     frames = json.loads(p.read_text()) if p.suffix == ".json" else mangohud.frames(p, a.start, a.end)
@@ -134,13 +146,17 @@ def main(argv=None):
     m.add_argument("--start", type=float, default=0, help="seconds into the log (MangoHud only)")
     m.add_argument("--end", type=float, default=float("inf"))
     m.set_defaults(f=cmd_metrics)
+    ev = sub.add_parser("environment", help="the environment snapshot a run would record (driver, Proton, game builds, "
+                                            "DLSS DLLs, MangoHud, kernel, access point); reads only")
+    ev.add_argument("-g", "--game", action="append", help="a game of games/ (default: all)")
+    ev.set_defaults(f=cmd_environment)
     ms = sub.add_parser("moonlight-stats", help="the statistics block of a Moonlight log")
     ms.add_argument("file")
     ms.set_defaults(f=cmd_moonlight_stats)
     a = ap.parse_args(argv)
     try:
         return a.f(a)
-    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue) as e:
+    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue, environment.NotInstalled) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 
