@@ -3,7 +3,10 @@ name = "gamekit"
 version = "0.1.0"
 description = "Benchmark framework for games on the desktop, local and streamed: versioned scenarios, configs, stream profiles, SQLite results"
 requires-python = ">=3.12"
-dependencies = ["pyyaml>=6"]
+dependencies = ["pyyaml>=6", "hardware-readings"]
+
+[tool.uv.sources]
+hardware-readings = { path = "../hardware-readings", editable = true }   # this desktop's hardware, shared with evalkit
 
 [dependency-groups]
 dev = ["pytest>=8"]

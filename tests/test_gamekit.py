@@ -95,3 +95,17 @@ def test_sync_records_versions_and_retires(repo):
     assert db.sync(con, specs.load()) == dict(new_versions=0, retired=0)
     (repo / "streams/no-stream.yaml").unlink()
     assert db.sync(con, specs.load())["retired"] == 1
+
+
+HARDWARE = ("nvidia-smi", "/proc/meminfo", "/proc/stat", "/sys/class/hwmon", "cpufreq")
+
+
+def test_only_hardware_readings_reads_the_hardware():
+    """gamekit reads the hardware only through the hardware-readings package (DESIGN.md)."""
+    import ast
+    for p in (paths.CHECKOUT / "gamekit").rglob("*.py"):
+        tree = ast.parse(p.read_text())
+        prose = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant)}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in prose:
+                assert not any(s in n.value for s in HARDWARE), f"{p.relative_to(paths.CHECKOUT)}:{n.lineno} {n.value!r}"

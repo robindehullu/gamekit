@@ -20,7 +20,7 @@ through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and
 
 ```bash
 cd ~/bench/gamekit
-uv sync                                   # once
+uv sync                                   # once; needs ~/bench/hardware-readings next to this repo
 .venv/bin/gamekit lint                    # check games, scenarios, configs, streams and suites
 .venv/bin/gamekit list                    # what the repo holds, with version hashes
 .venv/bin/gamekit sync                    # create data/gamekit.sqlite if needed and record the current versions

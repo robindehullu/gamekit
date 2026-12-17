@@ -90,18 +90,24 @@ other's releases.
 
 ## Hardware readings: one package shared with evalkit
 
-Both repos read the hardware through one small package in `~/bench`: evalkit's `hw.py` (the only caller of
-`nvidia-smi` and reader of `/proc/meminfo` and hwmon), with the 1 Hz sampler gamekit needs on top
-(`benchlib.Sampler`). Why one package rather than a copy: a readout that changes (a driver that prints another
-column) is then fixed once, which is why evalkit gave `hw.py` one owner in the first place. The cost: a change there
-can break evalkit's queue, so the package is tested from both repos. gamekit depends on it first. evalkit moves to
-it in a change of its own (its queue worker has to be restarted on the new code); until then evalkit's `hw.py` is the
-original, and the package copies it without changing it.
+Both repos read the hardware through one package, `hardware-readings` (`~/bench/hardware-readings`, imported as
+`hardware_readings`): `readings` is the only caller of `nvidia-smi` and the only reader of `/proc`, hwmon and
+cpufreq, and `sampler.Sampler` samples the GPU and the CPU once a second during a pass. Why one package rather than
+a copy: a readout that changes (a driver that prints another column) is then fixed once, which is why evalkit gave
+`hw.py` one owner in the first place. Why its own repo next to the two: inside either one, the other would depend on
+that repo's checkout. The name says what it holds, so an import reads as what it does.
+
+The cost: a change there can break evalkit's queue, so it is tested from every repo that uses it. gamekit depends on
+it as a path dependency. evalkit moves to it in a change of its own (its queue worker has to be restarted on the new
+code); until then evalkit's `hw.py` is the original of `readings`, which keeps its behaviour. The one difference:
+`temperatures` takes the hwmon chip names as arguments, since each repo keeps its machine's names in its own
+`site.toml`. A sampler that dies (no `nvidia-smi`, a hang) raises when it is stopped, so a pass never gets hardware
+numbers from a sampler that quietly stopped.
 
 ## Porting plan
 
-1. The shared hardware package (above): evalkit's `hw.py` plus `benchlib.Sampler`; gamekit depends on it, evalkit
-   moves to it in its own change.
+1. The shared hardware package (above): made, with evalkit's `hw.py` and `benchlib.Sampler`; gamekit depends on it.
+   Left: the CPU chip name in `site.toml` when `run` starts the sampler, and evalkit's move, in its own change.
 2. Cyberpunk `cli` driver from `cp2077-bench.py` + `cp2077-stream-run.py` (game on `/mnt/nvme`, wait for Steam's
    "Game process removed" before relaunching).
 3. Horizon `menu` driver from `hzd-bench.py` (screen references, VRAM-drop end marker, 175 s window).

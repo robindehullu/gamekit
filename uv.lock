@@ -16,6 +16,7 @@ name = "gamekit"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "hardware-readings" },
     { name = "pyyaml" },
 ]
 
@@ -25,7 +26,20 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyyaml", specifier = ">=6" }]
+requires-dist = [
+    { name = "hardware-readings", editable = "../hardware-readings" },
+    { name = "pyyaml", specifier = ">=6" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=8" }]
+
+[[package]]
+name = "hardware-readings"
+version = "0.1.0"
+source = { editable = "../hardware-readings" }
+
+[package.metadata]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]

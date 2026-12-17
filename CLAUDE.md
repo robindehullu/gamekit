@@ -33,6 +33,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Reading Moonlight's statistics | `gamekit/collectors/moonlight.py` |
 | Spec loading, checks and version hashes | `gamekit/specs.py` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
+| Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |
 | Where the repo root is | `gamekit/paths.py` |
 | This machine's values (Steam library, Sunshine address, clients) | `site.toml`, read only by `gamekit/site_config.py` |
 | Tables | `gamekit/db.py` |
