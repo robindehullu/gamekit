@@ -67,6 +67,13 @@ A scenario names one driver:
 Each driver also says how the end of the route is found (a results file, a VRAM drop plus the teardown frame) and how
 many seconds before that end are measured.
 
+## Spec schemas
+
+Each kind (game, scenario, config, stream, suite) has a schema in `gamekit/specs.py`, checked by a small validator
+ported from evalkit: which keys a file may have, of which type, which are required. An unknown key is an error with a
+"did you mean" (`launch_arg` -> `launch_args`), so a typo can no longer pass as a missing optional key. `lint`, `sync`
+and `run` all check the schemas; a new key goes into its schema in the change that starts reading it.
+
 ## Frame sources and metrics
 
 - `mangohud`: MangoHud CSV log (`gamekit/collectors/mangohud.py`); columns are found from the header.
@@ -84,7 +91,23 @@ Rules that came from mistakes (shared note `setup-game-tuning`), built in rather
   the game or the translation layer prints one (DXVK-NVAPI, NGX, the game's own log), else a region of a screenshot
   compared with a stored reference image, which is part of the spec's version. The driver runs every check during
   the pass, without a person; a pass whose check fails or cannot run is invalid. Logs come first because a
-  screenshot check breaks when an overlay, the HUD scale or the resolution changes.
+  screenshot check breaks when an overlay, the HUD scale or the resolution changes. In a config:
+
+  ```yaml
+  readout:
+    - what: DLAA through DLSS 310                 # what it proves, for a person
+      type: log
+      log: proton                                 # proton (PROTON_LOG: DXVK-NVAPI, VKD3D), ngx, or game
+      pattern: 'DLSS.*310\.\d+'                 # a regular expression; one matching line passes
+    - what: DLSS indicator shows 310 at 2560x1600
+      type: screenshot
+      region: [0, 0, 600, 40]                     # x, y, width, height in the full screenshot
+      reference: readouts/horizon_zero_dawn/dlss-310-2560x1600.png
+  ```
+
+  Neither config has a check yet: the old free-text readouts ("DLSS indicator shows preset J at 1485x928") are
+  comments in the yaml until a driver is ported and its first run gives a log line or a reference image to check
+  against.
 - **Never cut "the longest frame"**: only a known hitch, by size, and every frame over 60 ms is listed with its time.
 - **Record other load**: the sampler logs whether evalkit (`evalkit run`, pytest, llama-server) ran during the pass.
   Under 5% is noise between launches.

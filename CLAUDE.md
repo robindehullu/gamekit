@@ -34,7 +34,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Frame-time metrics and their version | `gamekit/metrics.py` |
 | Reading a MangoHud log | `gamekit/collectors/mangohud.py` |
 | Reading Moonlight's statistics | `gamekit/collectors/moonlight.py` |
-| Spec loading, checks and version hashes | `gamekit/specs.py` |
+| Spec loading, schemas (one per kind), checks and version hashes | `gamekit/specs.py` |
 | What a sync reads (its fingerprint) and when one is due | `gamekit/sync.py` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
 | Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |

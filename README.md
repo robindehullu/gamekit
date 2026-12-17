@@ -24,7 +24,7 @@ cd ~/bench/gamekit
 uv sync                                   # once; needs ~/bench/hardware-readings next to this repo
 .venv/bin/gamekit migrate                 # create data/gamekit.sqlite, or bring it to this code's schema (backs it up first)
 .venv/bin/gamekit migrate --status        # its schema and the steps a migrate would apply; changes nothing
-.venv/bin/gamekit lint                    # check games, scenarios, configs, streams and suites
+.venv/bin/gamekit lint                    # check games, scenarios, configs, streams and suites against their schemas
 .venv/bin/gamekit list                    # what the repo holds, with version hashes
 .venv/bin/gamekit sync                    # record the current spec versions; does nothing when no spec changed
 .venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit --dry-run
@@ -41,7 +41,8 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 |---|---|---|
 | `games/<game>.yaml` | one game: Steam app id, process name, settings file and its format | file name |
 | `scenarios/<game>/<route>/scenario.yaml` | one repeatable route: how to start it, how its end is found, where frames come from | `<game>.<route>`; version = hash of the folder |
-| `configs/<name>.yaml` | one way to run a game: settings changes, launch environment, frame cap | name + hash of the resolved spec |
+| `configs/<name>.yaml` | one way to run a game: settings changes, launch environment, frame cap, readout checks | name + hash of the spec and of the files it names |
+| `readouts/<game>/<what>.png` | reference images of screenshot readout checks | part of the config that names it |
 | `streams/<name>.yaml` | how the picture reaches a player: no stream, or a Moonlight profile on a client | name + hash of the spec |
 | `suites/<name>.yaml` | scenarios with reps and warm-ups | name + hash |
 | `gamekit/` | the code | git commit, recorded per run |

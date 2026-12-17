@@ -6,5 +6,6 @@ env:
   VKD3D_FRAME_RATE: "60"
   DXVK_NVAPI_DRS_NGX_DLAA_OVERRIDE: dlaa_on
   DXVK_NVAPI_DRS_NGX_DLSS_SR_MODE: dlaa
-readout:
-  - "DLSS indicator shows version 310 and render size 2560x1600"
+# readout: none written yet. What it must prove: the DLSS indicator shows version 310 and render size 2560x1600.
+# It becomes a typed check (a log pattern, or a screenshot region with a reference image in
+# readouts/horizon_zero_dawn/) when the menu driver is ported.

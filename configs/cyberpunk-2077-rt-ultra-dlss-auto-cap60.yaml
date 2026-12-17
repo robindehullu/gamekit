@@ -2,5 +2,6 @@ description: Active Cyberpunk settings - 2560x1600, RT lighting Ultra, DLSS Auto
 game: cyberpunk_2077
 preset_file: ~/bench/presets/cp2077-QhU.json   # to be moved into this repo when the cli driver is ported
 env: {}
-readout:
-  - "DLSS indicator shows preset J at 1485x928"
+# readout: none written yet. What it must prove: the DLSS indicator (DXVK_NVAPI_SET_NGX_DEBUG_OPTIONS=DLSSIndicator=1024)
+# shows preset J at 1485x928. It becomes a typed check (a log pattern, or a screenshot region with a reference image
+# in readouts/cyberpunk_2077/) when the cli driver is ported.

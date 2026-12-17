@@ -10,26 +10,35 @@ class SiteConfigError(Exception):
     pass
 
 
+def load(root: Path | None = None) -> dict:
+    """site.toml of the repo at root (default: paths.root())."""
+    return _read((root or paths.root()) / "site.toml")
+
+
 @cache
-def load() -> dict:
-    p = paths.root() / "site.toml"
+def _read(p: Path) -> dict:
     with open(p, "rb") as f:
         return tomllib.load(f)
 
 
-def value(section: str, key: str):
+def value(section: str, key: str, root: Path | None = None):
     try:
-        return load()[section][key]
+        return load(root)[section][key]
     except KeyError as e:
         raise SiteConfigError(f"site.toml has no [{section}] {key}") from e
 
 
-def path(section: str, key: str) -> Path:
-    return Path(value(section, key)).expanduser()
+def path(section: str, key: str, root: Path | None = None) -> Path:
+    return Path(value(section, key, root)).expanduser()
 
 
-def client(name: str) -> dict:
+def clients(root: Path | None = None) -> list[str]:
+    """The names of the clients in site.toml, [clients.<name>]."""
+    return sorted(load(root).get("clients", {}))
+
+
+def client(name: str, root: Path | None = None) -> dict:
     try:
-        return load()["clients"][name]
+        return load(root)["clients"][name]
     except KeyError as e:
         raise SiteConfigError(f"site.toml has no [clients.{name}]") from e
