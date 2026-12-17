@@ -11,3 +11,7 @@ def root() -> Path:
 
 def db_path() -> Path:
     return root() / "data" / "gamekit.sqlite"
+
+
+def backup_dir() -> Path:
+    return root() / "data" / "backups"

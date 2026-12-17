@@ -10,7 +10,8 @@ Design and concepts: [DESIGN.md](DESIGN.md). Names: [NAMING.md](NAMING.md). Rule
 
 ## Status (2026-12-17)
 
-Scaffold. What works now: the spec files and their checks (`lint`), version hashes, the database schema (`sync`),
+Scaffold. What works now: the spec files and their checks (`lint`), version hashes, the database and its numbered
+migrations (`migrate`), recording the spec versions (`sync`),
 the frame-time metrics (ported from `~/bench/bin/benchlib.py`), and the MangoHud and Moonlight log readers. What does
 not exist yet: the drivers that launch and steer a game, and `run` itself. Until those are ported, real runs still go
 through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and `~/legion-perf-setup/*.sh` on the
@@ -21,9 +22,11 @@ through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and
 ```bash
 cd ~/bench/gamekit
 uv sync                                   # once; needs ~/bench/hardware-readings next to this repo
+.venv/bin/gamekit migrate                 # create data/gamekit.sqlite, or bring it to this code's schema (backs it up first)
+.venv/bin/gamekit migrate --status        # its schema and the steps a migrate would apply; changes nothing
 .venv/bin/gamekit lint                    # check games, scenarios, configs, streams and suites
 .venv/bin/gamekit list                    # what the repo holds, with version hashes
-.venv/bin/gamekit sync                    # create data/gamekit.sqlite if needed and record the current versions
+.venv/bin/gamekit sync                    # record the current spec versions in the database
 .venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit --dry-run
 .venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)
 .venv/bin/gamekit moonlight-stats path/to/moonlight.log  # the statistics block Moonlight prints when a stream ends

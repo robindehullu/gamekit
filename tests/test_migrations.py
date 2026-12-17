@@ -1,0 +1,119 @@
+import sqlite3
+
+import pytest
+
+from gamekit import cli, db, migrations, paths
+
+# The tables as `connect(create=True)` made them before migrations existed (gamekit commit f6c2d1d), stamped 1.
+OLD_SCHEMA_1 = migrations.SCHEMA_1 + "INSERT INTO meta VALUES ('schema_version', '1');"
+
+
+def old_database(path):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(path)
+    con.executescript(OLD_SCHEMA_1)
+    con.close()
+
+
+def test_migrate_creates_a_new_database_and_a_second_run_changes_nothing(tmp_path):
+    path = tmp_path / "data" / "g.sqlite"
+    con = db.open_raw(path)
+    done = migrations.migrate(con, log=lambda *a: None)
+    assert [v for v, _ in done] == sorted(migrations.STEPS)
+    assert done[0][1]["tables added"] == 7
+    assert db.schema_version(con) == migrations.LATEST
+    assert migrations.migrate(con, log=lambda *a: None) == []
+    con.close()
+    db.connect(path).close()
+
+
+def test_connect_only_opens(tmp_path):
+    path = tmp_path / "g.sqlite"
+    with pytest.raises(db.SchemaMismatch, match="gamekit migrate"):
+        db.connect(path)
+    assert not path.exists()                     # connect never creates the file
+    sqlite3.connect(path).close()                # an empty file: schema 0, behind
+    with pytest.raises(db.SchemaMismatch):
+        db.connect(path)
+    assert db.schema_version(sqlite3.connect(path)) == 0
+
+
+def test_connect_refuses_a_database_behind_or_ahead(tmp_path, monkeypatch):
+    path = tmp_path / "g.sqlite"
+    con = db.open_raw(path)
+    migrations.migrate(con, log=lambda *a: None)
+    migrations.stamp(con, migrations.LATEST + 1)
+    con.close()
+    with pytest.raises(db.SchemaMismatch, match="newer than this code"):
+        db.connect(path)
+    db.connect(path, readonly=True).close()       # reading a newer database is allowed
+    monkeypatch.setattr(migrations, "LATEST", migrations.LATEST + 2)
+    with pytest.raises(db.SchemaMismatch, match="run `gamekit migrate`"):
+        db.connect(path, readonly=True)
+
+
+def test_a_database_made_before_migrations_is_at_schema_1(tmp_path):
+    path = tmp_path / "g.sqlite"
+    old_database(path)
+    assert migrations.status(path)["version"] == 1
+    con = db.open_raw(path)
+    done = migrations.migrate(con, log=lambda *a: None)
+    assert 1 not in [v for v, _ in done]          # step 1 is not run again
+    assert db.schema_version(con) == migrations.LATEST
+
+
+def test_a_failing_step_leaves_the_version_before(tmp_path, monkeypatch):
+    path = tmp_path / "g.sqlite"
+    con = db.open_raw(path)
+    migrations.migrate(con, log=lambda *a: None)
+
+    def broken(con):
+        con.execute("CREATE TABLE half_done (x)")
+        raise RuntimeError("step failed")
+
+    n = migrations.LATEST + 1
+    monkeypatch.setitem(migrations.STEPS, n, migrations.Step(n, "broken", broken))
+    with pytest.raises(RuntimeError, match="step failed"):
+        migrations.migrate(con, log=lambda *a: None)
+    assert db.schema_version(con) == migrations.LATEST
+    assert not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'half_done'").fetchone()
+
+
+def test_no_step_runs_while_a_run_is_unfinished(tmp_path, monkeypatch):
+    path = tmp_path / "g.sqlite"
+    con = db.open_raw(path)
+    migrations.migrate(con, log=lambda *a: None)
+    con.execute("INSERT INTO run (suite, suite_version, stream, stream_version, started, status) "
+                "VALUES ('s', 'v', 't', 'v', 'now', 'running')")
+    def adds_a_table(con):
+        con.execute("CREATE TABLE x (y)")
+
+    n = migrations.LATEST + 1
+    monkeypatch.setitem(migrations.STEPS, n, migrations.Step(n, "adds a table", adds_a_table))
+    with pytest.raises(migrations.UnfinishedRuns):
+        migrations.migrate(con, log=lambda *a: None)
+    assert db.schema_version(con) == migrations.LATEST
+    monkeypatch.setenv(migrations.IGNORE_RUNS, "1")
+    migrations.migrate(con, log=lambda *a: None)
+    assert db.schema_version(con) == n
+
+
+def test_status_reads_only(tmp_path):
+    path = tmp_path / "g.sqlite"
+    st = migrations.status(path)
+    assert st["version"] == 0 and [v for v, _ in st["pending"]] == sorted(migrations.STEPS)
+    assert not path.exists()
+
+
+def test_cli_migrate_backs_up_an_existing_database_and_sync_needs_it(repo, capsys):
+    assert cli.main(["sync"]) == 1                # no database yet: sync refuses, migrate creates it
+    assert "gamekit migrate" in capsys.readouterr().err
+    assert cli.main(["migrate", "--status"]) == 0
+    assert not paths.db_path().exists()
+    old_database(paths.db_path())
+    if migrations.LATEST > 1:
+        assert cli.main(["migrate"]) == 0
+        assert len(list(paths.backup_dir().glob("gamekit-schema1-*.sqlite"))) == 1
+    assert cli.main(["migrate"]) == 0
+    assert "up to date" in capsys.readouterr().out
+    assert cli.main(["sync"]) == 0

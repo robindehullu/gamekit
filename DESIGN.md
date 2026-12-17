@@ -34,6 +34,16 @@ being tuned. Folding it into the config would multiply configs (config x bitrate
 test (up to 86% of frames lost). The BSSID the desktop is associated with is captured per run, and a report must
 never compare stream runs across access points without saying so.
 
+## The database and its migrations
+
+`data/gamekit.sqlite` holds every result. Opening it changes nothing (`db.connect`): a database behind this code's
+schema is refused by every command that opens it, with "run `gamekit migrate`". `gamekit migrate` is the only code that
+changes its shape, in numbered steps (`gamekit/migrations.py`, modelled on evalkit's): each step runs in one
+transaction, checks the state it changes (a table or column that is already there is left alone), and stamps its number
+in `meta.schema_version` last, so a step that fails leaves the version before. Before it changes an existing file,
+`migrate` copies it to `data/backups/`. No step runs while a run is unfinished. Why now: the first real pass is not in
+the database yet, and every change to the tables after it needs a step that carries the rows along.
+
 ## Drivers: how a scenario is played
 
 A scenario names one driver:

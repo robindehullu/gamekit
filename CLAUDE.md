@@ -9,6 +9,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 ```bash
 .venv/bin/gamekit lint
 .venv/bin/gamekit list
+.venv/bin/gamekit migrate [--status]
 .venv/bin/gamekit sync
 .venv/bin/gamekit run -s <suite> -c <config> -t <stream> --dry-run
 .venv/bin/python -m pytest -q tests
@@ -22,6 +23,8 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
   a wrong click can overwrite a save. Back up saves and settings files before changing them; Horizon's settings file
   sits in the Steam Cloud folder and travels to other PCs.
 - Results are append-only. Never edit or delete rows; mark a bad pass invalid with a reason.
+- A change to the tables is a new numbered step in `gamekit/migrations.py`, never an edit of a step that shipped.
+  `gamekit migrate` backs the database up to `data/backups/` before it applies a step.
 - Before a real run, `git status`: runs record only the commit, so uncommitted code is attributed wrongly.
 
 ## One owner per rule
@@ -36,7 +39,8 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |
 | Where the repo root is | `gamekit/paths.py` |
 | This machine's values (Steam library, Sunshine address, clients) | `site.toml`, read only by `gamekit/site_config.py` |
-| Tables | `gamekit/db.py` |
+| Opening the database (`connect` only opens) | `gamekit/db.py` |
+| Tables and every change to their shape: numbered steps | `gamekit/migrations.py` (`gamekit migrate`) |
 
 ## Code rules
 

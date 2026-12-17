@@ -1,10 +1,11 @@
-import shutil
 from pathlib import Path
 
 import pytest
 
 from gamekit import db, metrics, paths, specs
 from gamekit.collectors import mangohud, moonlight
+
+from conftest import migrated
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -56,15 +57,6 @@ def test_repo_lints_clean():
     assert specs.lint(specs.load(paths.CHECKOUT)) == []
 
 
-@pytest.fixture
-def repo(tmp_path, monkeypatch):
-    for d in ("games", "scenarios", "configs", "streams", "suites"):
-        shutil.copytree(paths.CHECKOUT / d, tmp_path / d)
-    shutil.copy(paths.CHECKOUT / "site.toml", tmp_path)
-    monkeypatch.setenv("GAMEKIT_ROOT", str(tmp_path))
-    return tmp_path
-
-
 def test_lint_catches_bad_names_and_references(repo):
     (repo / "configs/horizon-zero-dawn-final.yaml").write_text("description: x\ngame: horizon_zero_dawn\n")
     (repo / "suites/broken.yaml").write_text("description: x\nscenarios:\n  - id: nope.route\n    reps: 1\n")
@@ -90,7 +82,7 @@ def test_plan_needs_one_config_per_game(repo):
 
 
 def test_sync_records_versions_and_retires(repo):
-    con = db.connect(paths.db_path(), create=True)
+    con = migrated(paths.db_path())
     assert db.sync(con, specs.load())["new_versions"] > 0
     assert db.sync(con, specs.load()) == dict(new_versions=0, retired=0)
     (repo / "streams/no-stream.yaml").unlink()

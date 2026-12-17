@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import db, drivers, metrics, paths, specs
+from . import db, drivers, metrics, migrations, paths, specs
 from .collectors import mangohud, moonlight
 
 
@@ -31,8 +31,30 @@ def cmd_sync(a):
     if problems:
         print("lint fails; fix it first (gamekit lint)", file=sys.stderr)
         return 1
-    con = db.connect(paths.db_path(), create=True)
+    con = db.connect(paths.db_path())
     print(db.sync(con, sp))
+    return 0
+
+
+def cmd_migrate(a):
+    path = paths.db_path()
+    st = migrations.status(path)
+    if a.status:
+        print(f"{path}: schema {st['version']}, this code: schema {st['latest']}")
+        for version, title in st["pending"]:
+            print(f"  pending {version}: {title}")
+        return 0
+    if st["version"] > st["latest"]:
+        raise db.SchemaMismatch(path, st["version"], st["latest"])
+    if path.exists() and st["pending"]:
+        print(f"backup: {migrations.backup(path)}")
+    con = db.open_raw(path)
+    try:
+        done = migrations.migrate(con)
+    finally:
+        con.close()
+    if not done:
+        print(f"schema {migrations.LATEST}: up to date")
     return 0
 
 
@@ -72,7 +94,10 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("lint", help="check the spec files").set_defaults(f=cmd_lint)
     sub.add_parser("list", help="games, scenarios, configs, streams and suites with their versions").set_defaults(f=cmd_list)
-    sub.add_parser("sync", help="create the database if needed and record the current versions").set_defaults(f=cmd_sync)
+    sub.add_parser("sync", help="record the current spec versions in the database").set_defaults(f=cmd_sync)
+    mg = sub.add_parser("migrate", help="create the database, or bring it to this code's schema (backs it up first)")
+    mg.add_argument("--status", action="store_true", help="show the schema and the pending steps; change nothing")
+    mg.set_defaults(f=cmd_migrate)
     r = sub.add_parser("run", help="run a suite (drivers not ported yet: use --dry-run)")
     r.add_argument("-s", "--suite", required=True)
     r.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
@@ -90,7 +115,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         return a.f(a)
-    except specs.SpecError as e:
+    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 
