@@ -1,5 +1,6 @@
 description: Cyberpunk 2077 (Steam), run through Proton on the desktop
 steam_app_id: 1091500
 process: Cyberpunk2077.exe
+close_processes: [Cyberpunk2077.exe, REDprelauncher, CrashReporter]   # what is killed when a pass ends
 settings_file: steamapps/compatdata/1091500/pfx/drive_c/users/steamuser/AppData/Local/CD Projekt Red/Cyberpunk 2077/UserSettings.json
 settings_format: cyberpunk_json   # the game reads `index`, not `value`: a change must set both

@@ -1,6 +1,6 @@
 description: Active Cyberpunk settings - 2560x1600, RT lighting Ultra, DLSS Auto (Balanced), own 60 fps limiter, V-sync off
 game: cyberpunk_2077
-preset_file: ~/bench/presets/cp2077-QhU.json   # to be moved into this repo when the cli driver is ported
+settings_copy: cyberpunk-2077-rt-ultra-dlss-auto-cap60.UserSettings.json   # in configs/; copied over the game's file
 env: {}
 readout:
   - "DLSS indicator shows preset J at 1485x928"

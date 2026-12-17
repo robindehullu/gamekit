@@ -51,13 +51,19 @@ def _yaml(p: Path) -> dict:
     return d
 
 
+def _settings_copy_hash(p: Path, d: dict) -> str | None:
+    """A config's `settings_copy` (a file next to it) is part of its version; a missing file is a lint problem."""
+    f = p.parent / d["settings_copy"] if d.get("settings_copy") else None
+    return hashlib.sha256(f.read_bytes()).hexdigest() if f and f.is_file() else None
+
+
 def load(root: Path | None = None) -> dict[str, dict[str, Spec]]:
     root = root or paths.root()
     out = {k: {} for k in ("game", "scenario", "config", "stream", "suite")}
     for kind, folder in (("game", "games"), ("config", "configs"), ("stream", "streams"), ("suite", "suites")):
         for p in sorted((root / folder).glob("*.yaml")):
             d = _yaml(p)
-            out[kind][p.stem] = Spec(kind, p.stem, p, d, _hash(p.stem, d))
+            out[kind][p.stem] = Spec(kind, p.stem, p, d, _hash(p.stem, d, _settings_copy_hash(p, d)))
     for p in sorted((root / "scenarios").glob("*/*/scenario.yaml")):
         d = _yaml(p)
         name = d.get("id") or f"{p.parent.parent.name}.{p.parent.name}"
@@ -97,6 +103,13 @@ def lint(specs: dict[str, dict[str, Spec]]) -> list[str]:
             err.append(f"scenario {s.name}: end must be one of {END_KINDS}")
         if not isinstance(s.data.get("measure_seconds"), (int, float)):
             err.append(f"scenario {s.name}: measure_seconds must be a number")
+        if s.data.get("driver") == "cli":
+            if not isinstance(s.data.get("launch_args"), list):
+                err.append(f"scenario {s.name}: a cli scenario needs launch_args (a list)")
+            if not s.data.get("results_dir"):
+                err.append(f"scenario {s.name}: a cli scenario needs results_dir (in the Steam library)")
+            if not isinstance(s.data.get("timeout_seconds"), (int, float)):
+                err.append(f"scenario {s.name}: a cli scenario needs timeout_seconds")
     for c in confs.values():
         if not KEBAB.match(c.name):
             err.append(f"config {c.name}: name must be kebab-case")
@@ -109,6 +122,8 @@ def lint(specs: dict[str, dict[str, Spec]]) -> list[str]:
             err.append(f"config {c.name}: missing description")
         if not isinstance(c.data.get("env", {}), dict):
             err.append(f"config {c.name}: env must be a mapping")
+        if c.data.get("settings_copy") and not (c.path.parent / c.data["settings_copy"]).is_file():
+            err.append(f"config {c.name}: settings_copy {c.data['settings_copy']} is not in configs/")
     for t in streams.values():
         if not KEBAB.match(t.name):
             err.append(f"stream {t.name}: name must be kebab-case")

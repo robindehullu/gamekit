@@ -11,8 +11,9 @@ Design and concepts: [DESIGN.md](DESIGN.md). Names: [NAMING.md](NAMING.md). Rule
 ## Status (2026-12-17)
 
 Scaffold. What works now: the spec files and their checks (`lint`), version hashes, the database schema (`sync`),
-the frame-time metrics (ported from `~/bench/bin/benchlib.py`), and the MangoHud and Moonlight log readers. What does
-not exist yet: the drivers that launch and steer a game, and `run` itself. Until those are ported, real runs still go
+the frame-time metrics (ported from `~/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers,
+and the `cli` driver that plays one Cyberpunk benchmark pass (tested, not yet run on the game). What does not exist
+yet: the `menu` driver (Horizon), and `run` itself. Until those are ported, real runs still go
 through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and `~/legion-perf-setup/*.sh` on the
 5 Pro). See DESIGN.md, "Porting plan".
 

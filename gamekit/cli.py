@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import db, drivers, metrics, paths, specs
+from . import db, metrics, paths, specs
 from .collectors import mangohud, moonlight
 
 
@@ -46,13 +46,8 @@ def cmd_run(a):
     print(f"{len(passes)} passes")
     if a.dry_run:
         return 0
-    try:
-        sc = sp["scenario"][passes[0]["scenario"]]
-        drivers.play(sc.data, {}, {}, Path("."), 0)
-    except drivers.DriverNotPorted as e:
-        print(e, file=sys.stderr)
-        return 2
-    return 0
+    print("run is not built yet (DESIGN.md, porting plan step 4): use --dry-run", file=sys.stderr)
+    return 2
 
 
 def cmd_metrics(a):
@@ -73,7 +68,7 @@ def main(argv=None):
     sub.add_parser("lint", help="check the spec files").set_defaults(f=cmd_lint)
     sub.add_parser("list", help="games, scenarios, configs, streams and suites with their versions").set_defaults(f=cmd_list)
     sub.add_parser("sync", help="create the database if needed and record the current versions").set_defaults(f=cmd_sync)
-    r = sub.add_parser("run", help="run a suite (drivers not ported yet: use --dry-run)")
+    r = sub.add_parser("run", help="run a suite (not built yet: use --dry-run)")
     r.add_argument("-s", "--suite", required=True)
     r.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
     r.add_argument("-t", "--stream", required=True, help="stream profile, e.g. no-stream")

@@ -31,6 +31,8 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Frame-time metrics and their version | `gamekit/metrics.py` |
 | Reading a MangoHud log | `gamekit/collectors/mangohud.py` |
 | Reading Moonlight's statistics | `gamekit/collectors/moonlight.py` |
+| Reading Cyberpunk's own benchmark results | `gamekit/collectors/cyberpunk.py` |
+| Launching and closing a game through Steam, reading Steam's console log | `gamekit/steam.py` |
 | Spec loading, checks and version hashes | `gamekit/specs.py` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
 | Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |

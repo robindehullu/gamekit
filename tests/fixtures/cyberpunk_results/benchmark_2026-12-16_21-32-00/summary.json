@@ -1,0 +1,19 @@
+{
+ "RootType": "worldBenchmarkSummary",
+ "Data": {
+  "gameVersion": "2.51",
+  "benchmarkName": "base\\streaming\\test\\benchmark\\benchmark.gamedef",
+  "presetName": "Custom",
+  "renderWidth": 2560,
+  "renderHeight": 1600,
+  "fpsClamp": 60,
+  "averageFps": 59.3,
+  "minFps": 59.0,
+  "maxFps": 60.6,
+  "time": 64.14,
+  "frameNumber": 3839,
+  "DLSSEnabled": true,
+  "DLSSPreset": 1,
+  "DLSSQuality": 0
+ }
+}
