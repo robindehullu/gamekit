@@ -1,0 +1,12 @@
+# This machine's values. Each value is here once and is read only by gamekit/site_config.py. Tracked in git on
+# purpose: a run records only the commit it ran at, so the values it used are in that commit. A path may start with ~.
+
+[host]
+steam_library = "/mnt/nvme/SteamLibrary"
+steam_console_log = "~/.steam/debian-installation/logs/console_log.txt"
+sunshine_address = "192.0.2.10"      # the desktop on Wi-Fi; no DHCP reservation yet, so it can change
+wifi_interface = "wifi0"                # its associated BSSID is captured per run
+
+[clients.legion-5pro]
+ssh = "legion-5pro"                     # alias as seen from the machine that drives the run
+moonlight = "flatpak run com.moonlight_stream.Moonlight"

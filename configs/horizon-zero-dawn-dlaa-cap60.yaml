@@ -1,0 +1,10 @@
+description: Robin's play setup of 2026-12-16 - all Ultra, DLAA through DLSS 310, 60 fps cap from VKD3D, V-sync off
+game: horizon_zero_dawn
+settings:
+  Vsync: "False"
+env:
+  VKD3D_FRAME_RATE: "60"
+  DXVK_NVAPI_DRS_NGX_DLAA_OVERRIDE: dlaa_on
+  DXVK_NVAPI_DRS_NGX_DLSS_SR_MODE: dlaa
+readout:
+  - "DLSS indicator shows version 310 and render size 2560x1600"

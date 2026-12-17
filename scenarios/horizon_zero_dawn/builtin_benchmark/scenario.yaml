@@ -1,0 +1,7 @@
+id: horizon_zero_dawn.builtin_benchmark
+title: Horizon Zero Dawn built-in benchmark, started from the graphics menu (no launch flag exists)
+game: horizon_zero_dawn
+driver: menu                      # screen-checked clicks through Main menu > Settings > Graphics > Benchmark
+frames: mangohud
+end: vram_drop                    # VRAM falls back to menu level; the end is the teardown frame nearest that drop
+measure_seconds: 175              # the route lasts ~178 s

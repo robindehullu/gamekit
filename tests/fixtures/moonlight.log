@@ -1,0 +1,11 @@
+00:20:01 - SDL Info (0): Starting video stream...
+Decoding frame rate: 59.97 FPS
+Rendering frame rate: 59.66 FPS
+Host processing latency min/max/average: 2.9/155.5/5.4 ms
+Frames dropped by your network connection: 0.06%
+Frames dropped due to network jitter: 0.45%
+Average network latency: 9 ms (variance: 2 ms)
+Average decoding time: 0.22 ms
+Average frame queue delay: 0.72 ms
+Average rendering time (including monitor V-sync latency): 5.90 ms
+00:23:46 - SDL Info (0): Stopping input stream...

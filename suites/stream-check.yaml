@@ -1,0 +1,8 @@
+description: One warm-up and three passes of each automated built-in benchmark
+scenarios:
+  - id: cyberpunk_2077.builtin_benchmark
+    warmup: 1
+    reps: 3
+  - id: horizon_zero_dawn.builtin_benchmark
+    warmup: 1
+    reps: 3

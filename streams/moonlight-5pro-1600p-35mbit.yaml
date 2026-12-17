@@ -1,0 +1,7 @@
+description: Moonlight on the Legion 5 Pro in a hidden Xwayland window, the desk --gaming defaults of 2026-12-15
+client: legion-5pro
+resolution: 2560x1600
+fps: 60
+bitrate_kbps: 35000
+codec: HEVC
+options: [--no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]

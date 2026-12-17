@@ -1,0 +1,5 @@
+description: Horizon Zero Dawn Complete Edition (Steam), run through Proton on the desktop
+steam_app_id: 1151640
+process: HorizonZeroDawn.exe
+settings_file: steamapps/compatdata/1151640/pfx/drive_c/users/steamuser/Documents/Horizon Zero Dawn/Saved Game/profile/graphicsconfig.ini
+settings_format: ini              # in the Steam Cloud folder: a change travels to other PCs

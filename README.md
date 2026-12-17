@@ -1,0 +1,46 @@
+# gamekit
+
+Game benchmarks for the desktop (RTX 3090, i5-14400F), played locally or streamed to a laptop through
+Sunshine/Moonlight: versioned scenarios, game configs, stream profiles and suites, with every result in one SQLite
+database (`data/gamekit.sqlite`). It is the sibling of evalkit (`~/bench/evalkit`, local LLMs) and follows the same
+rules: results are append-only, everything that can change a number is versioned, and metrics are recomputed from
+the stored frame times, never typed in.
+
+Design and concepts: [DESIGN.md](DESIGN.md). Names: [NAMING.md](NAMING.md). Rules for agents: [CLAUDE.md](CLAUDE.md).
+
+## Status (2026-12-17)
+
+Scaffold. What works now: the spec files and their checks (`lint`), version hashes, the database schema (`sync`),
+the frame-time metrics (ported from `~/bench/bin/benchlib.py`), and the MangoHud and Moonlight log readers. What does
+not exist yet: the drivers that launch and steer a game, and `run` itself. Until those are ported, real runs still go
+through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and `~/legion-perf-setup/*.sh` on the
+5 Pro). See DESIGN.md, "Porting plan".
+
+## Quick start
+
+```bash
+cd ~/bench/gamekit
+uv sync                                   # once
+.venv/bin/gamekit lint                    # check games, scenarios, configs, streams and suites
+.venv/bin/gamekit list                    # what the repo holds, with version hashes
+.venv/bin/gamekit sync                    # create data/gamekit.sqlite if needed and record the current versions
+.venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit --dry-run
+.venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)
+.venv/bin/gamekit moonlight-stats path/to/moonlight.log  # the statistics block Moonlight prints when a stream ends
+.venv/bin/python -m pytest -q tests
+```
+
+## Layout
+
+| Folder | Holds | Identity |
+|---|---|---|
+| `games/<game>.yaml` | one game: Steam app id, process name, settings file and its format | file name |
+| `scenarios/<game>/<route>/scenario.yaml` | one repeatable route: how to start it, how its end is found, where frames come from | `<game>.<route>`; version = hash of the folder |
+| `configs/<name>.yaml` | one way to run a game: settings changes, launch environment, frame cap | name + hash of the resolved spec |
+| `streams/<name>.yaml` | how the picture reaches a player: no stream, or a Moonlight profile on a client | name + hash of the spec |
+| `suites/<name>.yaml` | scenarios with reps and warm-ups | name + hash |
+| `gamekit/` | the code | git commit, recorded per run |
+| `data/` | the database and stored frame times (not in git) | |
+
+`site.toml` holds this machine's values (Steam library, Sunshine address, clients); only `gamekit/site_config.py`
+reads it.

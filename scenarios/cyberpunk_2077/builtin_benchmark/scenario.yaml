@@ -1,0 +1,10 @@
+id: cyberpunk_2077.builtin_benchmark
+title: Cyberpunk 2077 built-in benchmark, a fixed route of about 64 s through the city
+game: cyberpunk_2077
+driver: cli
+launch_args: ["--launcher-skip", "--intro-skip", "-benchmark"]
+frames: game_csv                  # benchmarkResults/<time>/frames.csv
+end: results_file                 # the game writes its summary when the route ends
+measure_seconds: 64
+known_hitches:
+  - "RT shader compilation ends ~45 s after launch with one freeze of about 145 ms (driver 620.73); cut by size only"
