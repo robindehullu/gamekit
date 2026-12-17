@@ -114,7 +114,7 @@ def test_a_pass_lists_the_configs_readout_checks_as_unchecked(desk):
 def test_pass_refuses_when_the_game_already_runs(desk):
     d = FakeDesktop(desk["results"], desk["settings"])
     d.log = f"Game process added : AppID {APP} \"x\"\n"
-    with pytest.raises(cli.GameAlreadyRunning):
+    with pytest.raises(steam.GameAlreadyRunning):
         desk["play"](d)
     assert d.launched == [] and d.killed == []
     assert desk["settings"].read_text() == "the player's own settings"
@@ -136,7 +136,7 @@ def test_pass_that_measured_too_little_is_not_proven(desk):
 
 def test_game_that_does_not_close_keeps_the_settings_backup(desk):
     d = FakeDesktop(desk["results"], desk["settings"], stuck=True)
-    with pytest.raises(cli.GameDidNotClose):
+    with pytest.raises(steam.GameDidNotClose):
         desk["play"](d)
     backup = next(desk["run_dir"].glob("settings-before-*"))
     assert backup.read_text() == "the player's own settings"
@@ -150,9 +150,9 @@ def test_cli_config_with_env_is_refused_until_env_is_applied(desk):
     assert d.launched == []
 
 
-def test_menu_driver_is_still_not_ported(tmp_path):
+def test_an_unknown_driver_is_not_ported(tmp_path):
     with pytest.raises(drivers.DriverNotPorted):
-        drivers.play(dict(driver="menu"), {}, {}, tmp_path, 0)
+        drivers.play(dict(driver="replay"), {}, {}, tmp_path, 0)
 
 
 def test_config_version_follows_its_preset_file(repo):

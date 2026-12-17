@@ -68,9 +68,27 @@ A scenario names one driver:
 
 - `cli`: the game has a launch flag that runs its benchmark and exits or ends on a results screen (Cyberpunk:
   `--launcher-skip --intro-skip -benchmark`). Preferred whenever one exists.
-- `menu`: the game is steered through its menus by injected input (`vinput.py`) and only acts after the screen
-  matches a reference image (Horizon Zero Dawn). It must never be able to press Continue or New Game: every click is
-  guarded by a screen check.
+- `menu`: the game is steered through its menus by injected input (`gamekit/vinput.py`) and only acts after the
+  screen matches a reference image (Horizon Zero Dawn). It must never be able to press Continue or New Game: every
+  input is guarded by a screen check. A scenario lists its `screens` (a region of the screenshot and a reference
+  image in the scenario's folder, so they are part of its version) and its `start` steps; each step has exactly one
+  guard (`shows`: a screen shows; `gone`: the screen the step before waited for is gone) and exactly one action
+  (`click` or `keys`), and `lint` refuses a step without them. A screen matches when the bright pixels of the region
+  and the reference overlap by more than 60% (`gamekit/screen.py`).
+
+Both drivers play one pass per launch: launched, played, closed. The old Horizon script played a warm-up and its
+runs in one launch; a pass per launch makes each pass start alike, and the variation between launches is the larger
+one anyway (Horizon README, finding 8). Before a launch a driver backs up the game's settings file and writes the
+config's into it (`gamekit/game_settings.py`: the `preset_file`, then the config's `settings`, by the game's
+`settings_format`); after the game is closed it puts the player's file back. Horizon's file sits in the Steam Cloud
+folder, so the cloud keeps the pass's settings until the player's next session ends.
+
+**Launch env**: gamekit launches through Steam, so it cannot set variables itself. Each game's Steam launch option
+runs `~/bench/bin/game-wrap.sh <env file> %command%`; the env file per game is in `site.toml`
+(`[launch_env_files]`). The `menu` driver writes the config's `env` into it, plus MangoHud's variables pointing the
+frame log into the run folder, and puts the player's file back after the launch (`gamekit/launch_env.py`). MangoHud
+only logs when the wrapper exported its variables, so a first screen without a new log means the launch ignored the
+file, and the driver stops before any input.
 
 Each driver also says how the end of the route is found (a results file, a VRAM drop plus the teardown frame) and how
 many seconds before that end are measured.
@@ -178,7 +196,14 @@ numbers from a sampler that quietly stopped.
    through Steam, whose launch options run `~/bench/bin/game-wrap.sh` with `~/bench/cp2077/env.sh`, outside this
    repo, so that file's variables are not recorded yet), and the readout checks, which are listed per pass as
    unchecked.
-3. Horizon `menu` driver from `hzd-bench.py` (screen references, VRAM-drop end marker, 175 s window).
+3. Horizon `menu` driver from `hzd-bench.py`: made (`gamekit/drivers/menu.py`, tested against a fake desktop, not
+   yet on the real game). The screen references are crops of `~/bench/hzd/ref/*.png` in the scenario's `screens/`;
+   each matches its own old screenshot fully and the others at most 7%. The settings come from
+   `presets/horizon_zero_dawn/ultra-dlss-balanced.ini` (the old `base.ini`) with the config's `Vsync: False`, and the
+   config's `env` goes through the launch env file. The end is the longest frame within 12 s before and 4 s after
+   VRAM falls 3000 MiB below its peak; the pass measures the 175 s before it, and the results screen's screenshot is
+   its proof. Left: the first real pass; the cool-down to 60 C before a pass (the old script's), which belongs to
+   `run`; and moving the cli driver onto the launch env file, so a Cyberpunk config's `env` is applied too.
 4. `run` writes passes and frames; `recompute` refreshes metrics for a new metrics version.
 5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`).
 6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as

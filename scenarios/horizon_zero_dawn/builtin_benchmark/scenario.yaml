@@ -1,7 +1,20 @@
 id: horizon_zero_dawn.builtin_benchmark
 title: Horizon Zero Dawn built-in benchmark, started from the graphics menu (no launch flag exists)
 game: horizon_zero_dawn
-driver: menu                      # screen-checked clicks through Main menu > Settings > Graphics > Benchmark
+driver: menu                      # screen-checked input through Main menu > Settings > Graphics > Benchmark
 frames: mangohud
 end: vram_drop                    # VRAM falls back to menu level; the end is the teardown frame nearest that drop
 measure_seconds: 175              # the route lasts ~178 s
+timeout_seconds: 420              # from pressing X to the VRAM drop
+screen_size: 2560x1600            # the regions and clicks below are pixels of a screenshot this size
+screens:                          # static text that names the screen (ported from ~/bench/hzd/ref/*.png)
+  main: {region: [155, 1330, 210, 50], reference: screens/main.png}            # the main menu's lower entries
+  graphics: {region: [1580, 1435, 250, 50], reference: screens/graphics.png}   # the graphics menu's button hints
+  results: {region: [1225, 705, 175, 45], reference: screens/results.png}      # the benchmark results title
+start:
+  # The main menu also holds Continue and New Game: the first click happens only on the main menu, where this spot
+  # is Settings. A first start compiles shaders for about 16 minutes before the menu shows.
+  - {shows: main, timeout_seconds: 900, settle_seconds: 4, click: [249, 1232]}     # Settings
+  - {gone: main, timeout_seconds: 10, settle_seconds: 1, click: [1722, 296]}     # the Graphics tab
+  - {shows: graphics, timeout_seconds: 30, settle_seconds: 1, keys: [x]}           # Run benchmark
+results_screen: results

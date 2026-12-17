@@ -1,4 +1,4 @@
-"""Drivers play one pass of a scenario: `cli` is ported (drivers/cli.py), `menu` not yet (DESIGN.md, "Porting plan").
+"""Drivers play one pass of a scenario: `cli` (drivers/cli.py) and `menu` (drivers/menu.py).
 
 A driver is given the scenario, the game, the config and a run folder, and returns a Pass: the frame times of the
 measured window, the proof that the benchmark ran (results screenshot or the game's own result file), and the
@@ -27,4 +27,7 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int) -> P
     if scenario["driver"] == "cli":
         from . import cli
         return cli.play(scenario, game, config, run_dir, rep)
+    if scenario["driver"] == "menu":
+        from . import menu
+        return menu.play(scenario, game, config, run_dir, rep)
     raise DriverNotPorted(f"driver '{scenario['driver']}' is not ported yet; use the scripts in ~/bench/bin")

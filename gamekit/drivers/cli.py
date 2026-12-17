@@ -15,19 +15,13 @@ One pass:
 import shutil
 from pathlib import Path
 
-from .. import paths, site_config, steam
+from .. import game_settings, paths, site_config, steam
 from ..collectors import cyberpunk
 from . import Pass
 
 POLL_SECONDS = 1.0
 SETTLE_SECONDS = 2.0      # the game finishes writing frames.csv after summary.json appears
-CLOSE_SECONDS = 150.0     # how long Steam may take to log the game removed
-CLOSE_RETRY_SECONDS = 3.0
 MEASURE_TOLERANCE = 0.10
-
-
-class GameAlreadyRunning(RuntimeError):
-    pass
 
 
 class EnvNotApplied(RuntimeError):
@@ -35,10 +29,6 @@ class EnvNotApplied(RuntimeError):
 
 
 class NoResults(RuntimeError):
-    pass
-
-
-class GameDidNotClose(RuntimeError):
     pass
 
 
@@ -52,8 +42,7 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desk
     library = library or site_config.path("host", "steam_library")
     root = root or paths.root()
     app = int(game["steam_app_id"])
-    if steam.game_running(desktop.steam_log(), app):
-        raise GameAlreadyRunning(f"Steam says app {app} is running; close it from its menu first")
+    steam.refuse_if_running(desktop, app)
     if config.get("env"):
         raise EnvNotApplied("the cli driver launches through Steam and cannot set a config's env yet; "
                             f"this config sets {sorted(config['env'])}")
@@ -63,13 +52,12 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desk
     backup = run_dir / f"settings-before-rep{rep}{settings.suffix}"
     shutil.copy2(settings, backup)
     before = set(results.glob("benchmark_*"))
-    if config.get("preset_file"):
-        shutil.copyfile(root / config["preset_file"], settings)
+    game_settings.write(game["settings_format"], config, root, settings)
     try:
         desktop.launch(app, scenario["launch_args"])
         folder = _wait_for_results(desktop, results, before, float(scenario["timeout_seconds"]))
     finally:
-        _close(desktop, app, game.get("close_processes", [game["process"]]))
+        steam.close(desktop, app, game.get("close_processes", [game["process"]]))
         shutil.copyfile(backup, settings)
 
     frames = cyberpunk.frames(folder)
@@ -99,15 +87,3 @@ def _wait_for_results(desktop, results: Path, before: set, timeout: float) -> Pa
         desktop.sleep(POLL_SECONDS)
     raise NoResults(f"no new results folder in {results} within {timeout:.0f} s")
 
-
-def _close(desktop, app: int, processes: list[str]) -> None:
-    patterns = steam.close_patterns(app, processes)
-    t0 = desktop.clock()
-    while True:
-        desktop.kill(patterns)
-        if not steam.game_running(desktop.steam_log(), app):
-            return
-        if desktop.clock() - t0 > CLOSE_SECONDS:
-            raise GameDidNotClose(f"Steam still lists app {app} after {CLOSE_SECONDS:.0f} s; "
-                                  "the player's settings are left in the run folder's settings-before-* file")
-        desktop.sleep(CLOSE_RETRY_SECONDS)

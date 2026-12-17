@@ -20,7 +20,9 @@ from pathlib import Path
 
 import yaml
 
-from . import drivers, paths, site_config
+from PIL import Image, UnidentifiedImageError
+
+from . import drivers, paths, site_config, vinput
 
 FRAME_SOURCES = ("mangohud", "game_csv")
 END_KINDS = ("results_file", "vram_drop")
@@ -195,24 +197,56 @@ GAME = Obj({
     "description": Str(),
     "steam_app_id": Int(min=1),
     "process": Str(),                       # the process name of the running game, e.g. Cyberpunk2077.exe
+    "window": Str(),                        # a regular expression for the game window's title (menu driver screenshots)
     "close_processes": List(Str()),         # what is killed when a pass ends; default: process
     "settings_file": Str(),                 # relative to the Steam library
     "settings_format": Enum(*SETTINGS_FORMATS),
 }, required=("description", "steam_app_id", "process", "settings_file", "settings_format"))
 
 
-CLI_KEYS = {
-    "launch_args": "the flag that runs the benchmark",
-    "results_dir": "where the game writes its results, in the Steam library",
-    "timeout_seconds": "how long from launch to the results",
+DRIVER_KEYS = {
+    "cli": {
+        "launch_args": "the flag that runs the benchmark",
+        "results_dir": "where the game writes its results, in the Steam library",
+        "timeout_seconds": "how long from launch to the results",
+    },
+    "menu": {
+        "screen_size": "the screenshot size its regions and clicks are for",
+        "screens": "the screens it recognises",
+        "start": "the guarded steps from launch to the start of the route",
+        "results_screen": "the screen that proves the route ran to its end",
+        "timeout_seconds": "how long from the start of the route to its end",
+    },
 }
 
 
 def _scenario_driver(v, where, errs):
-    if v.get("driver") == "cli":
-        for k, what in CLI_KEYS.items():
-            if k not in v:
-                errs.append(f"{where}: driver cli needs `{k}` ({what})")
+    for k, what in DRIVER_KEYS.get(v.get("driver"), {}).items():
+        if k not in v:
+            errs.append(f"{where}: driver {v['driver']} needs `{k}` ({what})")
+
+
+def _start_step(v, where, errs):
+    """A step waits for its guard, then acts: exactly one guard and exactly one action, so no input goes unchecked."""
+    if ("shows" in v) == ("gone" in v):
+        errs.append(f"{where}: needs exactly one guard, `shows` (a screen shows) or `gone` (it no longer shows)")
+    if ("click" in v) == ("keys" in v):
+        errs.append(f"{where}: needs exactly one action, `click` or `keys`")
+
+
+SCREEN = Obj({
+    "region": List(Int(min=0), min=4, max=4),   # x, y, width, height in the full screenshot, pixels
+    "reference": Str(),                     # the expected region as an image, in the scenario's folder
+}, required=("region", "reference"))
+
+START_STEP = Obj({
+    "shows": Str(),                         # wait until this screen shows
+    "gone": Str(),                          # wait until the screen of the step before no longer shows
+    "timeout_seconds": Num(min=0, min_open=True),
+    "settle_seconds": Num(min=0),           # wait this long after the guard holds, before acting
+    "click": List(Int(min=0), min=2, max=2),    # x, y
+    "keys": List(Str(), min=1),             # key names of gamekit/vinput.py
+}, required=("timeout_seconds",), extra_check=_start_step)
 
 
 SCENARIO = Obj({
@@ -223,6 +257,10 @@ SCENARIO = Obj({
     "launch_args": List(Str()),
     "results_dir": Str(),                   # cli: relative to the Steam library
     "timeout_seconds": Num(min=0, min_open=True),
+    "screen_size": Str(pattern=r"[1-9]\d*x[1-9]\d*"),
+    "screens": Map(SCREEN, keys=Str(pattern=r"[a-z0-9]+(_[a-z0-9]+)*")),
+    "start": List(START_STEP, min=1),
+    "results_screen": Str(),
     "frames": Enum(*FRAME_SOURCES),
     "end": Enum(*END_KINDS),
     "measure_seconds": Num(min=0, min_open=True),
@@ -421,6 +459,8 @@ def lint(specs: dict[str, dict[str, Spec]], root: Path | None = None) -> list[st
             err.append(f"scenario {s.name}: route must be snake_case")
         if s.data["game"] != game or game not in specs["game"]:
             err.append(f"scenario {s.name}: game must be '{game}' and exist in games/")
+        if s.data["driver"] == "menu":
+            err += [f"scenario {s.name}: {x}" for x in _menu_problems(s, games.get(s.data["game"]))]
     for c in confs.values():
         if not KEBAB.match(c.name):
             err.append(f"config {c.name}: name must be kebab-case")
@@ -467,6 +507,48 @@ def lint(specs: dict[str, dict[str, Spec]], root: Path | None = None) -> list[st
         for name in group:
             if words(name) & HISTORY_WORDS:
                 err.append(f"{kind} {name}: name a history word ({', '.join(sorted(words(name) & HISTORY_WORDS))})")
+    return err
+
+
+def _menu_problems(s: Spec, game: Spec | None) -> list[str]:
+    """A menu scenario's screens are files in its folder of their region's size, inside the screen; every step and
+    the results screen name a known screen; a `gone` guard follows a step that waited for that screen."""
+    d, err = s.data, []
+    if game is not None and "window" not in game.data:
+        err.append(f"its game {game.name} needs `window` (the window title, for screenshots)")
+    width, height = map(int, d["screen_size"].split("x"))
+    for name, sc in d["screens"].items():
+        x, y, w, h = sc["region"]
+        if w < 1 or h < 1 or x + w > width or y + h > height:
+            err.append(f"screen {name}: region {sc['region']} is not inside {d['screen_size']}")
+        p = _inside(s.path.parent, sc["reference"])
+        if p is None:
+            err.append(f"screen {name}: {sc['reference']} must be a path inside the scenario's folder")
+        elif not p.is_file():
+            err.append(f"screen {name}: {sc['reference']} does not exist")
+        else:
+            try:
+                with Image.open(p) as im:
+                    size = im.size
+            except UnidentifiedImageError:
+                err.append(f"screen {name}: {sc['reference']} is not an image")
+            else:
+                if size != (w, h):
+                    err.append(f"screen {name}: {sc['reference']} is {size[0]}x{size[1]}, its region {w}x{h}")
+    named = [("results_screen", d["results_screen"])]
+    for i, step in enumerate(d["start"]):
+        where = f"start[{i}]"
+        named += [(f"{where}.{k}", step[k]) for k in ("shows", "gone") if k in step]
+        if "gone" in step and (i == 0 or d["start"][i - 1].get("shows") != step["gone"]):
+            err.append(f"{where}: `gone: {step['gone']}` must follow a step `shows: {step['gone']}`")
+        if "click" in step and not (step["click"][0] < width and step["click"][1] < height):
+            err.append(f"{where}: click {step['click']} is not inside {d['screen_size']}")
+        for k in step.get("keys", []):
+            if k not in vinput.KEYS:
+                err.append(f"{where}: unknown key '{k}'")
+    for where, name in named:
+        if name not in d["screens"]:
+            err.append(f"{where}: no screen '{name}' in `screens`")
     return err
 
 

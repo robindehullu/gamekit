@@ -1,6 +1,7 @@
 description: Robin's play setup of 2026-12-16 - all Ultra, DLAA through DLSS 310, 60 fps cap from VKD3D, V-sync off
 game: horizon_zero_dawn
-settings:
+preset_file: presets/horizon_zero_dawn/ultra-dlss-balanced.ini   # graphicsconfig.ini, whole: Robin's settings, V-sync on
+settings:                         # written into the preset for a pass
   Vsync: "False"
 env:
   VKD3D_FRAME_RATE: "60"
@@ -8,4 +9,5 @@ env:
   DXVK_NVAPI_DRS_NGX_DLSS_SR_MODE: dlaa
 # readout: none written yet. What it must prove: the DLSS indicator shows version 310 and render size 2560x1600.
 # It becomes a typed check (a log pattern, or a screenshot region with a reference image in
-# readouts/horizon_zero_dawn/) when the menu driver is ported.
+# readouts/horizon_zero_dawn/) once the first real pass gives a log line or a screenshot; until then a pass lists
+# each check as unchecked.

@@ -43,3 +43,35 @@ class Desktop:
 
     def clock(self) -> float:
         return time.time()
+
+
+CLOSE_SECONDS = 150.0       # how long Steam may take to log the game removed
+CLOSE_RETRY_SECONDS = 3.0
+
+
+class GameAlreadyRunning(RuntimeError):
+    pass
+
+
+class GameDidNotClose(RuntimeError):
+    pass
+
+
+def refuse_if_running(desktop, app_id: int) -> None:
+    """A game that already runs may be someone's game in progress: a driver never touches it."""
+    if game_running(desktop.steam_log(), app_id):
+        raise GameAlreadyRunning(f"Steam says app {app_id} is running; close it from its menu first")
+
+
+def close(desktop, app_id: int, processes: list[str]) -> None:
+    """Kill the game and what its launch left, until Steam logs it removed (a launch before that is dropped)."""
+    patterns = close_patterns(app_id, processes)
+    t0 = desktop.clock()
+    while True:
+        desktop.kill(patterns)
+        if not game_running(desktop.steam_log(), app_id):
+            return
+        if desktop.clock() - t0 > CLOSE_SECONDS:
+            raise GameDidNotClose(f"Steam still lists app {app_id} after {CLOSE_SECONDS:.0f} s; the player's files "
+                                  "are left in the run folder's *-before-* backups")
+        desktop.sleep(CLOSE_RETRY_SECONDS)

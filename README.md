@@ -15,8 +15,9 @@ preset and reference images), the database and its numbered migrations (`migrate
 (`sync`, skipped when nothing changed), the checks `run` makes before it plays (database, sync, `desk --gaming` hold),
 the code state and the environment snapshot a run records (`environment`), the frame-time metrics (ported from
 `~/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers, and the `cli` driver that plays one
-Cyberpunk benchmark pass (tested, not yet run on the game). What does not exist yet: the `menu` driver (Horizon), and
-the part of `run` that plays and writes rows. Until those are ported, real runs still go
+Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn benchmark pass through its menus
+(both tested against a fake desktop, not yet run on the game). What does not exist yet: the part of `run` that plays
+and writes rows. Until those are ported, real runs still go
 through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and `~/legion-perf-setup/*.sh` on the
 5 Pro). See DESIGN.md, "Porting plan".
 

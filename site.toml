@@ -8,6 +8,11 @@ sunshine_address = "192.0.2.10"      # the desktop on Wi-Fi; no DHCP reservation
 wifi_interface = "wifi0"                # its associated BSSID is captured per run
 desk_state_dir = "~/.cache/game-mode"   # `desk` (~/.local/bin/desk) writes `on` here when `desk on --gaming` is done
 evalkit_run_queue = "~/bench/evalkit/data/run-queue.json"   # evalkit's queue; `paused` while desk holds it
+desktop_env = "~/bench/bin/desk-env.sh"  # exports the desktop session's DISPLAY and XAUTHORITY, for screenshots
+
+[launch_env_files]                      # per game: the file its Steam launch option sources through ~/bench/bin/game-wrap.sh
+horizon_zero_dawn = "~/bench/hzd/env.sh"
+cyberpunk_2077 = "~/bench/cp2077/env.sh"
 
 [clients.legion-5pro]
 ssh = "legion-5pro"                     # alias as seen from the machine that drives the run

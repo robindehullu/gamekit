@@ -36,6 +36,10 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Reading Moonlight's statistics | `gamekit/collectors/moonlight.py` |
 | Reading Cyberpunk's own benchmark results | `gamekit/collectors/cyberpunk.py` |
 | Launching and closing a game through Steam, reading Steam's console log | `gamekit/steam.py` |
+| Writing a game's settings file for a pass (preset, then the config's settings) | `gamekit/game_settings.py` |
+| The env file a Steam launch sources, and MangoHud's logging for a pass | `gamekit/launch_env.py` |
+| Screenshots of a game window and whether one shows a known screen | `gamekit/screen.py` |
+| Injected keyboard and mouse input (/dev/uinput) | `gamekit/vinput.py` |
 | Spec loading, schemas (one per kind), checks and version hashes | `gamekit/specs.py` |
 | What a sync reads (its fingerprint) and when one is due | `gamekit/sync.py` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
@@ -44,7 +48,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | What a run ran on (driver, Proton, game builds, DLSS DLLs, MangoHud, kernel, access point) | `gamekit/environment.py` |
 | Whether `desk on --gaming` holds evalkit's queue (read only) | `gamekit/gaming_hold.py` |
 | Where the repo root is | `gamekit/paths.py` |
-| This machine's values (Steam library, Sunshine address, Wi-Fi interface, desk and queue files, clients) | `site.toml`, read only by `gamekit/site_config.py` |
+| This machine's values (Steam library, Sunshine address, Wi-Fi interface, desk and queue files, desktop session, launch env files, clients) | `site.toml`, read only by `gamekit/site_config.py` |
 | Opening the database (`connect` only opens) | `gamekit/db.py` |
 | Tables and every change to their shape: numbered steps | `gamekit/migrations.py` (`gamekit migrate`) |
 
