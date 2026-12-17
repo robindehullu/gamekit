@@ -67,6 +67,14 @@ A scenario names one driver:
 Each driver also says how the end of the route is found (a results file, a VRAM drop plus the teardown frame) and how
 many seconds before that end are measured.
 
+## Files a config names
+
+A config may name files: its `preset_file` (the game's whole settings file, `presets/`) and the reference images of
+its screenshot readouts (`readouts/`). They live in the repo, and their content is hashed into the config's version
+(`Spec.files`), so editing a preset makes a new config version instead of changing what an old one meant. A path
+outside those folders is a lint error. Why: `cyberpunk-2077-rt-ultra-dlss-auto-cap60` used to point at
+`~/bench/presets/cp2077-QhU.json`, and an edit there changed no version.
+
 ## Spec schemas
 
 Each kind (game, scenario, config, stream, suite) has a schema in `gamekit/specs.py`, checked by a small validator
@@ -91,14 +99,15 @@ Rules that came from mistakes (shared note `setup-game-tuning`), built in rather
   the game or the translation layer prints one (DXVK-NVAPI, NGX, the game's own log), else a region of a screenshot
   compared with a stored reference image, which is part of the spec's version. The driver runs every check during
   the pass, without a person; a pass whose check fails or cannot run is invalid. Logs come first because a
-  screenshot check breaks when an overlay, the HUD scale or the resolution changes. In a config:
+  screenshot check breaks when an overlay, the HUD scale or the resolution changes. In a config (the pattern and the
+  region here only show the shape):
 
   ```yaml
   readout:
     - what: DLAA through DLSS 310                 # what it proves, for a person
       type: log
       log: proton                                 # proton (PROTON_LOG: DXVK-NVAPI, VKD3D), ngx, or game
-      pattern: 'DLSS.*310\.\d+'                 # a regular expression; one matching line passes
+      pattern: 'DLSS.*310\.\d+'                   # a regular expression; one matching line passes
     - what: DLSS indicator shows 310 at 2560x1600
       type: screenshot
       region: [0, 0, 600, 40]                     # x, y, width, height in the full screenshot

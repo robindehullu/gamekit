@@ -42,6 +42,7 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 | `games/<game>.yaml` | one game: Steam app id, process name, settings file and its format | file name |
 | `scenarios/<game>/<route>/scenario.yaml` | one repeatable route: how to start it, how its end is found, where frames come from | `<game>.<route>`; version = hash of the folder |
 | `configs/<name>.yaml` | one way to run a game: settings changes, launch environment, frame cap, readout checks | name + hash of the spec and of the files it names |
+| `presets/<game>/<what>.json` | a game's whole settings file, as a config's `preset_file` | part of the config that names it |
 | `readouts/<game>/<what>.png` | reference images of screenshot readout checks | part of the config that names it |
 | `streams/<name>.yaml` | how the picture reaches a player: no stream, or a Moonlight profile on a client | name + hash of the spec |
 | `suites/<name>.yaml` | scenarios with reps and warm-ups | name + hash |

@@ -2,8 +2,8 @@
 
 Identity rules (DESIGN.md): a scenario's version is the hash of every file in its folder; a game, stream or suite
 version is the hash of its name and its parsed spec, so reformatting a file changes nothing. A config's version is
-the hash of its name, its parsed spec and the content of every file it names (`config_files`: its readout reference
-images), so changing such a file makes a new config version.
+the hash of its name, its parsed spec and the content of every file it names (`config_files`: its preset file and its
+readout reference images), so changing such a file makes a new config version.
 
 Schemas: each kind has one (GAME, SCENARIO, CONFIG, STREAM, SUITE), checked by a small validator ported from evalkit's
 specs.py. A schema says which keys a file may have, of which type, and which are required; an unknown key is an
@@ -30,6 +30,7 @@ CODECS = ("H.264", "HEVC", "AV1")
 # the DXVK-NVAPI and VKD3D lines), NGX's own log, or the game's own log. Finding each file is the driver's business.
 LOG_SOURCES = ("proton", "ngx", "game")
 READOUT_DIR = "readouts"     # a screenshot readout's reference image: readouts/<game>/<what it shows>.png
+PRESET_DIR = "presets"       # a config's preset file (the game's whole settings file): presets/<game>/<what>.<ext>
 SNAKE = re.compile(r"^[a-z0-9]+(_[a-z0-9]+)*$")
 KEBAB = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 HISTORY_WORDS = {"new", "old", "final", "legacy", "v2", "test2", "tmp"}
@@ -254,7 +255,7 @@ READOUT = Obj({
 CONFIG = Obj({
     "description": Str(),
     "game": Str(),
-    "preset_file": Str(),
+    "preset_file": Str(),                   # presets/<game>/<what>.json: the game's settings file, whole
     "settings": Map(Either(Str(nonempty=False), Num(), Bool(), expected="text, a number or true/false")),
     "env": Map(Str(nonempty=False), keys=Str(pattern=r"[A-Za-z_][A-Za-z0-9_]*")),
     "readout": List(READOUT),
@@ -335,6 +336,8 @@ def config_files(data: dict) -> list[tuple[str, str]]:
     """[(path relative to the repo, the folder it must be in)] of the files a config names, as written; for its
     version and for lint. Values that are not text are left to the schema."""
     out = []
+    if isinstance(data.get("preset_file"), str):
+        out.append((data["preset_file"], PRESET_DIR))
     for check in data.get("readout") or []:
         if isinstance(check, dict) and isinstance(check.get("reference"), str):
             out.append((check["reference"], READOUT_DIR))
@@ -420,6 +423,14 @@ def lint(specs: dict[str, dict[str, Spec]], root: Path | None = None) -> list[st
                 err.append(f"config {c.name}: {rel} must be a path inside the repo's {folder}/ folder")
             elif not p.is_file():
                 err.append(f"config {c.name}: {rel} does not exist")
+        preset = c.data.get("preset_file")
+        if preset and g in games and games[g].data["settings_format"] == "cyberpunk_json":
+            p = _inside(root, preset)
+            if p is not None and p.is_file():
+                try:
+                    json.loads(p.read_text())
+                except ValueError as e:
+                    err.append(f"config {c.name}: {preset} is not JSON ({e})")
     known_clients = site_config.clients(root)
     for t in streams.values():
         if not KEBAB.match(t.name):

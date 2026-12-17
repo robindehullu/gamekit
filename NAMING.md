@@ -12,5 +12,7 @@ Same spirit as evalkit's NAMING.md: a name says what the thing is, for someone w
   Every config starts with its game's name with `-` for `_`.
 - **Streams**: `no-stream`, or `moonlight-<client>-<resolution>-<bitrate>`: `moonlight-5pro-1600p-35mbit`.
 - **Suites**: what they measure: `stream-check`, `stream-cost`.
+- **Presets** (a game's whole settings file): `presets/<game>/<what it sets>.<ext>`, kebab-case, the same words as
+  the config that uses it: `presets/cyberpunk_2077/rt-ultra-dlss-auto-cap60.json`. Not the old tags (`QhU`).
 - **Readout reference images**: `readouts/<game>/<what they show>.png`, kebab-case: `readouts/horizon_zero_dawn/dlss-310-2560x1600.png`.
 - Every scenario has a `title`; every game, config, stream and suite a `description`.

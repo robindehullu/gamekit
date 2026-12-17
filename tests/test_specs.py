@@ -109,3 +109,25 @@ def test_broken_yaml_is_a_spec_error(repo):
     (repo / "games/horizon_zero_dawn.yaml").write_text("description: [unclosed\n")
     with pytest.raises(specs.SpecError, match="not valid yaml"):
         specs.load(repo)
+
+
+CP_CONFIG = "configs/cyberpunk-2077-rt-ultra-dlss-auto-cap60.yaml"
+PRESET = "presets/cyberpunk_2077/rt-ultra-dlss-auto-cap60.json"
+
+
+def test_the_preset_is_in_the_repo_and_in_the_config_version(repo):
+    c = specs.load(repo)["config"]["cyberpunk-2077-rt-ultra-dlss-auto-cap60"]
+    assert list(c.files) == [PRESET] and c.files[PRESET]
+    p = repo / PRESET
+    p.write_text(p.read_text().replace('"value": "Ultra"', '"value": "Psycho"', 1))
+    after = specs.load(repo)["config"]["cyberpunk-2077-rt-ultra-dlss-auto-cap60"]
+    assert after.version != c.version and after.data == c.data
+    p.write_text("{not json")
+    assert problems(repo) == [f"config cyberpunk-2077-rt-ultra-dlss-auto-cap60: {PRESET} is not JSON "
+                              "(Expecting property name enclosed in double quotes: line 1 column 2 (char 1))"]
+
+
+def test_a_preset_outside_the_repo_is_refused(repo):
+    change(repo, CP_CONFIG, preset_file="~/bench/presets/cp2077-QhU.json")
+    assert problems(repo) == ["config cyberpunk-2077-rt-ultra-dlss-auto-cap60: ~/bench/presets/cp2077-QhU.json must be "
+                              "a path inside the repo's presets/ folder"]

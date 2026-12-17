@@ -55,3 +55,11 @@ def test_run_refuses_while_a_sync_is_due_and_run_sync_syncs_first(repo, capsys):
     assert sync.stored(con) == {}
     assert cli.main(RUN + ["--sync"]) == 2                     # synced, then stopped by the driver (not ported)
     assert sync.due(con, repo) == []
+
+
+def test_a_changed_preset_makes_a_sync_due(repo):
+    con = migrated(paths.db_path())
+    sync.run(con, repo, log=lambda *a: None)
+    p = repo / "presets/cyberpunk_2077/rt-ultra-dlss-auto-cap60.json"
+    p.write_bytes(p.read_bytes() + b"\n")
+    assert sync.due(con, repo) == ["configs"]
