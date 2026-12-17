@@ -10,10 +10,12 @@ Design and concepts: [DESIGN.md](DESIGN.md). Names: [NAMING.md](NAMING.md). Rule
 
 ## Status (2026-12-17)
 
-Scaffold. What works now: the spec files and their checks (`lint`), version hashes, the database and its numbered
-migrations (`migrate`), recording the spec versions (`sync`),
-the frame-time metrics (ported from `~/bench/bin/benchlib.py`), and the MangoHud and Moonlight log readers. What does
-not exist yet: the drivers that launch and steer a game, and `run` itself. Until those are ported, real runs still go
+Scaffold. What works now: the spec files, their schemas and checks (`lint`), version hashes (a config's include its
+preset and reference images), the database and its numbered migrations (`migrate`), recording the spec versions
+(`sync`, skipped when nothing changed), the checks `run` makes before it plays (database, sync, `desk --gaming` hold),
+the code state and the environment snapshot a run records (`environment`), the frame-time metrics (ported from
+`~/bench/bin/benchlib.py`), and the MangoHud and Moonlight log readers. What does not exist yet: the drivers that
+launch and steer a game, and the part of `run` that plays and writes rows. Until those are ported, real runs still go
 through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and `~/legion-perf-setup/*.sh` on the
 5 Pro). See DESIGN.md, "Porting plan".
 
