@@ -28,8 +28,8 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 .venv/bin/gamekit list                    # what the repo holds, with version hashes
 .venv/bin/gamekit sync                    # record the current spec versions; does nothing when no spec changed
 .venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit --dry-run
-                                          # the passes, and what a real run would check (a real run refuses while a
-                                          # sync is due; `run --sync` syncs first)
+                                          # the passes, and what a real run would check: a real run refuses while a
+                                          # sync is due (`run --sync` syncs first) or `desk on --gaming` holds no queue
 .venv/bin/gamekit environment                         # the environment snapshot a run records; reads only
 .venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)
 .venv/bin/gamekit moonlight-stats path/to/moonlight.log  # the statistics block Moonlight prints when a stream ends

@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import code_state, db, drivers, environment, metrics, migrations, paths, specs, sync
+from . import db, drivers, environment, gaming_hold, metrics, migrations, paths, site_config, specs, sync
 from .collectors import mangohud, moonlight
 
 
@@ -61,16 +61,25 @@ def dry_run_checks(a):
         con = db.connect(path, readonly=True)
     except db.SchemaMismatch as e:
         print(f"  database: refuses: {e}")
-        return
-    print("  database: ok")
-    parts = sync.due(con, root)
-    con.close()
-    if not parts:
+        parts = None
+    else:
+        print("  database: ok")
+        parts = sync.due(con, root)
+        con.close()
+    if parts is None:
+        print("  sync: not checked (no database to compare with)")
+    elif not parts:
         print("  sync: ok")
     elif a.sync:
         print(f"  sync: due ({', '.join(parts)}); --sync syncs first")
     else:
         print(f"  sync: refuses: {sync.SyncDue(parts)}")
+    try:
+        gaming_hold.require()
+    except gaming_hold.GamingNotHeld as e:
+        print(f"  gaming hold: refuses: {e}")
+    else:
+        print("  gaming hold: ok")
 
 
 def cmd_run(a):
@@ -90,6 +99,7 @@ def cmd_run(a):
         sync.run(con, paths.root())
     else:
         sync.require(con, paths.root())
+    gaming_hold.require()
     try:
         sc = sp["scenario"][passes[0]["scenario"]]
         drivers.play(sc.data, {}, {}, Path("."), 0)
@@ -156,7 +166,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         return a.f(a)
-    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue, environment.NotInstalled) as e:
+    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue, environment.NotInstalled,
+            gaming_hold.GamingNotHeld, site_config.SiteConfigError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

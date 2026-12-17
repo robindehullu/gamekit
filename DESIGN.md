@@ -146,7 +146,11 @@ only plays the stream and hands back its log.
 checks that `desk on --gaming` holds that queue (models unloaded) and refuses to start otherwise; it never takes or
 releases the hold itself. A queue of game runs, one that takes the hold, waits for evalkit's running suite and
 releases the hold when done, comes later. It stays out of evalkit's worker, so the two repos are not tied to each
-other's releases.
+other's releases. The check (`gamekit/gaming_hold.py`) reads two files and writes none: `desk`'s `on` marker
+(`[host] desk_state_dir`, written as the last step of `desk on --gaming`, after the queue is held, the suite has ended
+and the models are unloaded) and evalkit's queue file (`[host] evalkit_run_queue`: `paused` true, no item
+`running`). Either missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through
+llama-swap after `desk on --gaming` is not seen.
 
 ## Hardware readings: one package shared with evalkit
 

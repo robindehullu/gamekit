@@ -53,7 +53,8 @@ def test_run_refuses_while_a_sync_is_due_and_run_sync_syncs_first(repo, capsys):
     assert "sync: refuses: a sync is due" in capsys.readouterr().out
     con = migrated(paths.db_path())
     assert sync.stored(con) == {}
-    assert cli.main(RUN + ["--sync"]) == 2                     # synced, then stopped by the driver (not ported)
+    assert cli.main(RUN + ["--sync"]) == 1                     # synced, then refused: desk holds no queue here
+    assert "gaming mode is off" in capsys.readouterr().err
     assert sync.due(con, repo) == []
 
 
