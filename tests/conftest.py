@@ -3,7 +3,28 @@ from pathlib import Path
 
 import pytest
 
-from gamekit import db, migrations, paths
+from gamekit import db, drivers, migrations, paths, steam, vinput
+
+
+REAL_PLAY = drivers.play      # for the one test that checks an unknown driver is refused
+
+
+class RealDesktopInTest(AssertionError):
+    """A test reached the real desktop: it would have launched a game, killed a process or sent input."""
+
+
+@pytest.fixture(autouse=True)
+def no_real_desktop(monkeypatch):
+    """No test plays a pass, launches a game, kills a process or makes an input device, whatever path it takes: a
+    test that reaches drivers.play, the real steam.Desktop or vinput.Input fails instead. Fakes override these
+    methods and are not touched; the driver tests call a driver's own play with a fake desktop."""
+    def refuse(*a, **k):
+        raise RealDesktopInTest("a test reached the real desktop (drivers.play, steam.Desktop or vinput.Input): "
+                                "pass a fake")
+    monkeypatch.setattr(steam.Desktop, "launch", refuse)
+    monkeypatch.setattr(steam.Desktop, "kill", refuse)
+    monkeypatch.setattr(vinput.Input, "__init__", refuse)
+    monkeypatch.setattr(drivers, "play", refuse)
 
 
 @pytest.fixture
@@ -17,6 +38,9 @@ def repo(tmp_path, monkeypatch):
     for key in ("desk_state_dir", "evalkit_run_queue"):   # never this machine's gaming state
         line = next(x for x in site.splitlines() if x.startswith(f"{key} ="))
         site = site.replace(line, f'{key} = "{tmp_path / "desk" / key}"')
+    for key in ("steam_library", "steam_console_log", "desktop_env", "horizon_zero_dawn", "cyberpunk_2077"):
+        line = next(x for x in site.splitlines() if x.startswith(f"{key} ="))   # never this machine's games
+        site = site.replace(line, f'{key} = "{tmp_path / "machine" / key}"')
     (tmp_path / "site.toml").write_text(site)
     monkeypatch.setenv("GAMEKIT_ROOT", str(tmp_path))
     return tmp_path

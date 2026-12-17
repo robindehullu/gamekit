@@ -206,4 +206,17 @@ def _git_diff_sha(con):
     return {"columns added": 1}
 
 
+# ---------- step 3: what a driver and the run noted about a pass ----------
+
+@step(3, "pass.notes_json: what the driver and the run noted about a pass")
+def _pass_notes(con):
+    """pass.notes_json: the driver's notes (drivers.Pass.notes: its results folder or MangoHud log, the end marker,
+    the readout checks it could not run, what the game reported) and the run's own (the cool-down before the pass).
+    NULL for a pass written before this step, and for a pass that failed before its driver returned."""
+    if "notes_json" in {r[1] for r in con.execute("PRAGMA table_info(pass)")}:
+        return {}
+    con.execute("ALTER TABLE pass ADD COLUMN notes_json TEXT")
+    return {"columns added": 1}
+
+
 LATEST = max(STEPS)

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from gamekit import cli, gaming_hold, paths, site_config, sync
+from gamekit import cli, gaming_hold, paths, runner, site_config, sync
 
 from conftest import migrated
 from test_sync import RUN
@@ -55,7 +55,9 @@ def test_require_only_reads(desk, repo):
     assert {p: p.read_bytes() for p in (repo / "desk").rglob("*") if p.is_file()} == before
 
 
-def test_run_refuses_without_the_hold_and_goes_on_with_it(desk, repo, capsys):
+def test_run_refuses_without_the_hold_and_goes_on_with_it(desk, repo, capsys, monkeypatch):
+    played = []
+    monkeypatch.setattr(runner, "run", lambda con, root, sp, suite, stream, passes: played.append(passes) or 7)
     con = migrated(paths.db_path())
     sync.run(con, repo, log=lambda *a: None)
     desk(False, False)
@@ -64,5 +66,6 @@ def test_run_refuses_without_the_hold_and_goes_on_with_it(desk, repo, capsys):
     assert cli.main(RUN + ["--dry-run"]) == 0
     assert "gaming hold: refuses: gaming mode is off" in capsys.readouterr().out
     desk(True, True)
-    assert cli.main(RUN) == 2                                    # held: past the checks, to the run not built yet
-    assert "not built yet" in capsys.readouterr().err
+    assert not played
+    assert cli.main(RUN) == 0                                    # held: past the checks, to the runner
+    assert len(played) == 1 and "run 7: done" in capsys.readouterr().out

@@ -9,6 +9,8 @@ from gamekit import drivers, paths, specs, steam
 from gamekit.collectors import cyberpunk
 from gamekit.drivers import cli
 
+from conftest import REAL_PLAY
+
 FIX = Path(__file__).parent / "fixtures"
 RESULT = FIX / "cyberpunk_results" / "benchmark_2026-12-16_21-32-00"
 APP = 1091500
@@ -152,7 +154,7 @@ def test_cli_config_with_env_is_refused_until_env_is_applied(desk):
 
 def test_an_unknown_driver_is_not_ported(tmp_path):
     with pytest.raises(drivers.DriverNotPorted):
-        drivers.play(dict(driver="replay"), {}, {}, tmp_path, 0)
+        REAL_PLAY(dict(driver="replay"), {}, {}, tmp_path, 0)
 
 
 def test_config_version_follows_its_preset_file(repo):

@@ -25,7 +25,7 @@ from pathlib import Path
 
 from .. import game_settings, launch_env, paths, screen, site_config, steam, vinput
 from ..collectors import mangohud
-from . import Pass
+from . import Pass, PassFailed
 
 POLL_SECONDS = 1.5            # between screenshots while a guard waits
 ROUTE_POLL_SECONDS = 1.0      # between VRAM readings during the route
@@ -36,23 +36,23 @@ RESULTS_SECONDS = 30.0        # how long the results screen may take to show
 END_SEARCH = (-12.0, 4.0)     # seconds around the VRAM drop where the teardown frame is looked for
 
 
-class EnvNotApplied(RuntimeError):
+class EnvNotApplied(PassFailed):
     pass
 
 
-class ScreenTimeout(RuntimeError):
+class ScreenTimeout(PassFailed):
     pass
 
 
-class GameDied(RuntimeError):
+class GameDied(PassFailed):
     pass
 
 
-class NoEnd(RuntimeError):
+class NoEnd(PassFailed):
     pass
 
 
-class BenchmarkNotProven(RuntimeError):
+class BenchmarkNotProven(PassFailed):
     pass
 
 

@@ -4,7 +4,8 @@ import json
 import sys
 from pathlib import Path
 
-from . import db, environment, gaming_hold, metrics, migrations, paths, site_config, specs, sync
+from . import (code_state, db, drivers, environment, frames, gaming_hold, metrics, migrations, paths, recompute,
+               runner, site_config, specs, steam, sync)
 from .collectors import mangohud, moonlight
 
 
@@ -53,10 +54,16 @@ def cmd_migrate(a):
     return 0
 
 
-def dry_run_checks(a):
+def dry_run_checks(a, sp):
     """What a real run would check before it plays, each with its result; reads only."""
     path, root = paths.db_path(), paths.root()
     print("checks a real run makes:")
+    try:
+        runner.require_streamless(sp["stream"][a.stream])
+    except runner.StreamNeedsClient as e:
+        print(f"  stream: refuses: {e}")
+    else:
+        print("  stream: ok (none opened)")
     try:
         con = db.connect(path, readonly=True)
     except db.SchemaMismatch as e:
@@ -80,6 +87,11 @@ def dry_run_checks(a):
         print(f"  gaming hold: refuses: {e}")
     else:
         print("  gaming hold: ok")
+    code = code_state.code_state()
+    if code["dirty"]:
+        print(f"  code: uncommitted changes ({code['diff_sha'][:12]}); the run records commit {code['commit']} + them")
+    else:
+        print(f"  code: commit {code['commit']}, clean")
 
 
 def cmd_run(a):
@@ -92,16 +104,30 @@ def cmd_run(a):
               f"{p['stream']}@{p['stream_version']}  {tag}")
     print(f"{len(passes)} passes")
     if a.dry_run:
-        dry_run_checks(a)
+        dry_run_checks(a, sp)
         return 0
+    runner.require_streamless(sp["stream"][a.stream])
     con = db.connect(paths.db_path())
     if a.sync:
         sync.run(con, paths.root())
     else:
         sync.require(con, paths.root())
     gaming_hold.require()
-    print("run is not built yet (DESIGN.md, porting plan step 4): use --dry-run", file=sys.stderr)
-    return 2
+    run_id = runner.run(con, paths.root(), sp, a.suite, a.stream, passes)
+    print(f"run {run_id}: done")
+    return 0
+
+
+def cmd_recompute(a):
+    if a.dry_run:
+        con = db.connect(paths.db_path(), readonly=True)
+        print(f"{len(recompute.missing(con))} pass(es) have no metrics at {metrics.VERSION}")
+        return 0
+    con = db.connect(paths.db_path())
+    done = recompute.run(con, paths.root())
+    print(f"{done['added']} metric row(s) added at {metrics.VERSION}"
+          + (f"; {len(done['too_few_frames'])} pass(es) have too few frames" if done["too_few_frames"] else ""))
+    return 0
 
 
 def cmd_environment(a):
@@ -139,13 +165,17 @@ def main(argv=None):
     mg = sub.add_parser("migrate", help="create the database, or bring it to this code's schema (backs it up first)")
     mg.add_argument("--status", action="store_true", help="show the schema and the pending steps; change nothing")
     mg.set_defaults(f=cmd_migrate)
-    r = sub.add_parser("run", help="run a suite (not built yet: use --dry-run)")
+    r = sub.add_parser("run", help="play a suite's passes and store them (needs `desk on --gaming`)")
     r.add_argument("-s", "--suite", required=True)
     r.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
     r.add_argument("-t", "--stream", required=True, help="stream profile, e.g. no-stream")
     r.add_argument("--sync", action="store_true", help="sync first when a sync is due (otherwise the run refuses)")
     r.add_argument("--dry-run", action="store_true", help="show the passes and the checks; change nothing")
     r.set_defaults(f=cmd_run)
+    rc = sub.add_parser("recompute", help="add the metric rows this code's metrics version is missing, from the "
+                                          "stored frame times")
+    rc.add_argument("--dry-run", action="store_true", help="count the passes without metrics; change nothing")
+    rc.set_defaults(f=cmd_recompute)
     m = sub.add_parser("metrics", help="frame-time metrics of a MangoHud csv or a frames .json list")
     m.add_argument("file")
     m.add_argument("--start", type=float, default=0, help="seconds into the log (MangoHud only)")
@@ -162,7 +192,8 @@ def main(argv=None):
     try:
         return a.f(a)
     except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue, environment.NotInstalled,
-            gaming_hold.GamingNotHeld, site_config.SiteConfigError) as e:
+            gaming_hold.GamingNotHeld, site_config.SiteConfigError, runner.StreamNeedsClient, frames.FramesChanged,
+            drivers.PassFailed, steam.GameAlreadyRunning, steam.GameDidNotClose) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

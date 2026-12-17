@@ -35,8 +35,7 @@ being tuned. Folding it into the config would multiply configs (config x bitrate
 MangoHud package version, the BSSID of `[host] wifi_interface`, the hardware-readings checkout's commit, and per game
 of the run Steam's build id (`appmanifest_<app id>.acf`), the Proton version that last ran its prefix
 (`compatdata/<app id>/version`) and the version of every `nvngx_dlss*.dll` in its folder (read from the DLL's version
-resource, so a swapped DLL shows). `gamekit environment` prints it. `run` stores it with its run row, once `run`
-writes rows (porting plan, step 4).
+resource, so a swapped DLL shows). `gamekit environment` prints it; `run` stores it with its run row.
 
 **Why the access point is in the environment.** On 2026-12-16 a weak access point turned a stream test into a Wi-Fi
 test (up to 86% of frames lost). The BSSID the desktop is associated with is captured per run, and a report must
@@ -170,6 +169,35 @@ and the models are unloaded) and evalkit's queue file (`[host] evalkit_run_queue
 `running`). Either missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through
 llama-swap after `desk on --gaming` is not seen.
 
+## Standalone from evalkit
+
+gamekit follows evalkit's rules and layout but does not depend on it: it imports no evalkit code, writes nothing
+evalkit owns, and adds nothing to evalkit's dashboard. Why: the two repos then change, release and restart on
+their own schedules, and a gamekit change can never take down evalkit's queue or its dashboard. They share
+exactly two things, both read-only on gamekit's side:
+
+- the `hardware-readings` package (below), a library of its own that neither repo owns;
+- the state of the desktop's compute: `desk`'s `on` marker and evalkit's queue file, read by
+  `gamekit/gaming_hold.py` (see "How a run gets the GPU").
+
+**The compute notice** is the only place gamekit shows anything about evalkit. A line on top of gamekit's
+dashboard says whether the GPU is free for a game: the hold (`gaming_hold.py`) and the processes using the GPU with
+their memory (`hardware_readings.readings.gpu_processes`, so a llama-server or any other program shows, not only
+evalkit's queue). It is optional: without `[host] evalkit_run_queue` in `site.toml` the hold part is left out and
+only the GPU processes show. It never pauses, stops or queues anything; a run still decides for itself through
+`GamingNotHeld`.
+
+## The dashboard
+
+`gamekit dashboard` serves gamekit's own pages, modelled on evalkit's (a small server, ES modules for the front
+end), but its own code in this repo. It listens on 127.0.0.1 only (from another device, an SSH tunnel) and opens
+the database read-only, so serving it changes nothing. Pages: runs (each run's suite, config, stream profile,
+environment and code state), comparisons (a metric per config and stream profile, by scenario version and metrics
+version), one pass (its frame times over time, frames over 33 and 60 ms, hardware samples, readout results), and
+later the queue. The rules for which rows a page shows live in one module (`gamekit/views.py`), not in the
+server, as in evalkit. A comparison never mixes metrics versions, and says so when its stream runs come from
+different access points.
+
 ## Hardware readings: one package shared with evalkit
 
 Both repos read the hardware through one package, `hardware-readings` (`~/bench/hardware-readings`, imported as
@@ -204,8 +232,25 @@ numbers from a sampler that quietly stopped.
    VRAM falls 3000 MiB below its peak; the pass measures the 175 s before it, and the results screen's screenshot is
    its proof. Left: the first real pass; the cool-down to 60 C before a pass (the old script's), which belongs to
    `run`; and moving the cli driver onto the launch env file, so a Cyberpunk config's `env` is applied too.
-4. `run` writes passes and frames; `recompute` refreshes metrics for a new metrics version.
+4. `run` writes passes and frames; `recompute` refreshes metrics for a new metrics version: made
+   (`gamekit/runner.py`, `gamekit/frames.py`, `gamekit/recompute.py`, tested against a fake desktop and driver, no
+   real run yet). A run plays its passes in order and writes each as it ends: frames to
+   `data/frames/<run>/<scenario>-rep<rep>.json` with their sha256, the proof, the hardware summary and samples of the
+   measured seconds, the GPU's processes before and after (other load), the driver's notes and the cool-down (60 C,
+   at most 45 s, from the old Horizon script), and a metric row. It checks the gaming hold before every pass. A pass
+   the driver could not measure (`drivers.PassFailed`, or Steam refusing to start or close the game) is stored as an
+   error and ends the run: a driver that lost the screen must not go on. A pass that played but proves too little
+   (a readout check not run, too few frames, no hardware samples) is stored with its `invalid_reason`. Only runs
+   without a stream start here (`StreamNeedsClient`). The tests cannot reach a real driver, Steam or input device
+   (`tests/conftest.py`: their `site.toml` points every machine path into the test's folder, and `drivers.play`,
+   `steam.Desktop` and `vinput.Input` refuse). Left: other load from processes off the GPU (pytest, `evalkit run`),
+   which needs a process reading in hardware-readings; and a command that marks a pass invalid with a reason.
 5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`).
 6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as
    `provenance: imported:<source>`, never rerunnable.
-7. Later: a gamekit queue that takes the gaming hold itself, and a dashboard tab.
+7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): runs and their passes, metrics per config and
+   stream profile, a pass's frame times, invalid passes with their reason. Needs step 4's rows; step 6 gives it
+   history to show.
+8. The compute notice in the dashboard: who else is using the GPU, and whether `desk --gaming` holds evalkit's queue.
+   Optional and read-only (see "Standalone from evalkit").
+9. Later: a gamekit queue that takes the gaming hold itself, with its page in gamekit's dashboard.

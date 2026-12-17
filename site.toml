@@ -6,6 +6,7 @@ steam_library = "/mnt/nvme/SteamLibrary"
 steam_console_log = "~/.steam/debian-installation/logs/console_log.txt"
 sunshine_address = "192.0.2.10"      # the desktop on Wi-Fi; no DHCP reservation yet, so it can change
 wifi_interface = "wifi0"                # its associated BSSID is captured per run
+cpu_chip = "coretemp"                   # the hwmon chip of the CPU package temperature, for the sampler
 desk_state_dir = "~/.cache/game-mode"   # `desk` (~/.local/bin/desk) writes `on` here when `desk on --gaming` is done
 evalkit_run_queue = "~/bench/evalkit/data/run-queue.json"   # evalkit's queue; `paused` while desk holds it
 desktop_env = "~/bench/bin/desk-env.sh"  # exports the desktop session's DISPLAY and XAUTHORITY, for screenshots

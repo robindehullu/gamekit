@@ -19,6 +19,11 @@ class Pass:
     notes: dict = field(default_factory=dict)
 
 
+class PassFailed(RuntimeError):
+    """The pass gave no measurement, for a reason the driver names (a screen not seen, no results, no proof). `run`
+    stores the pass as an error with this message and stops: anything else a driver raises is a bug."""
+
+
 class DriverNotPorted(NotImplementedError):
     pass
 

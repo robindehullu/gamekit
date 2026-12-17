@@ -31,17 +31,15 @@ def fake_dll(version: tuple[int, int, int, int]) -> bytes:
 
 @pytest.fixture
 def library(repo, tmp_path, monkeypatch):
-    """A fake Steam library with Horizon Zero Dawn installed, named in the temporary repo's site.toml; nvidia-smi and
-    the commands are replaced, so the test reads nothing of this machine."""
-    lib = tmp_path / "steam"
+    """A fake Steam library with Horizon Zero Dawn installed, where the temporary repo's site.toml names it; nvidia-smi
+    and the commands are replaced, so the test reads nothing of this machine."""
+    lib = repo / "machine" / "steam_library"
     apps = lib / "steamapps"
     (apps / "common" / "Horizon Zero Dawn").mkdir(parents=True)
     (apps / "appmanifest_1151640.acf").write_text(ACF)
     (apps / "compatdata" / "1151640").mkdir(parents=True)
     (apps / "compatdata" / "1151640" / "version").write_text("11.0-100\n")
     (apps / "common" / "Horizon Zero Dawn" / "nvngx_dlss.dll").write_bytes(fake_dll((310, 9, 1, 0)))
-    site = (repo / "site.toml").read_text()
-    (repo / "site.toml").write_text(site.replace('steam_library = "/mnt/nvme/SteamLibrary"', f'steam_library = "{lib}"'))
     site_config._read.cache_clear()
     commands = {"iwgetid": "02:00:00:00:00:AA", "dpkg-query": "0.6.9.1-2build1"}
     monkeypatch.setattr(environment, "_command", lambda *args: commands[args[0]])

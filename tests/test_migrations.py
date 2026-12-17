@@ -127,3 +127,18 @@ def test_step_2_adds_git_diff_sha_to_a_schema_1_database(tmp_path):
     assert migrations.migrate(con, log=lambda *a: None)[0] == (2, {"columns added": 1})
     assert con.execute("SELECT git_diff_sha FROM run").fetchall()[0][0] is None
     assert migrations._git_diff_sha(con) == {}        # by state: the column is there, nothing to do
+
+
+def test_step_3_adds_notes_json_to_a_schema_2_database(tmp_path):
+    path = tmp_path / "g.sqlite"
+    old_database(path)
+    con = db.open_raw(path)
+    migrations._git_diff_sha(con)
+    migrations.stamp(con, 2)
+    con.execute("INSERT INTO run (suite, suite_version, stream, stream_version, started, status) "
+                "VALUES ('s', 'v', 't', 'v', 'now', 'done')")
+    con.execute("INSERT INTO pass (run_id, scenario, scenario_version, config, config_version, rep, warmup, status) "
+                "VALUES (1, 'g.r', 'v', 'c', 'v', 0, 0, 'ok')")
+    assert migrations.migrate(con, log=lambda *a: None) == [(3, {"columns added": 1})]
+    assert con.execute("SELECT notes_json FROM pass").fetchall()[0][0] is None
+    assert migrations._pass_notes(con) == {}

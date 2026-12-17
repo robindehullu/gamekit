@@ -17,22 +17,22 @@ from pathlib import Path
 
 from .. import game_settings, paths, site_config, steam
 from ..collectors import cyberpunk
-from . import Pass
+from . import Pass, PassFailed
 
 POLL_SECONDS = 1.0
 SETTLE_SECONDS = 2.0      # the game finishes writing frames.csv after summary.json appears
 MEASURE_TOLERANCE = 0.10
 
 
-class EnvNotApplied(RuntimeError):
+class EnvNotApplied(PassFailed):
     pass
 
 
-class NoResults(RuntimeError):
+class NoResults(PassFailed):
     pass
 
 
-class BenchmarkNotProven(RuntimeError):
+class BenchmarkNotProven(PassFailed):
     pass
 
 

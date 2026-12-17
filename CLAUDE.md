@@ -32,6 +32,9 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Rule | Owner |
 |---|---|
 | Frame-time metrics and their version | `gamekit/metrics.py` |
+| Playing a run's passes and writing the run, pass and metric rows | `gamekit/runner.py` |
+| A pass's frames file and its sha256 | `gamekit/frames.py` |
+| Metric rows, and adding those a new metrics version is missing | `gamekit/recompute.py` |
 | Reading a MangoHud log | `gamekit/collectors/mangohud.py` |
 | Reading Moonlight's statistics | `gamekit/collectors/moonlight.py` |
 | Reading Cyberpunk's own benchmark results | `gamekit/collectors/cyberpunk.py` |
@@ -58,5 +61,6 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 - Read-only commands and `--dry-run` change nothing.
 - Comments describe the code as it is. Incident notes go in the commit message.
 - New commands go under `gamekit` (`gamekit/cli.py`).
-- Every fix starts with a failing check. Tests never open `data/gamekit.sqlite`.
+- Every fix starts with a failing check. Tests never open `data/gamekit.sqlite`, and never reach a real driver,
+  Steam or input device: `tests/conftest.py` makes those refuse, and a test passes fakes.
 - Say what you ran and what you only read when you report.

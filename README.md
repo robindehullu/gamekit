@@ -15,11 +15,13 @@ preset and reference images), the database and its numbered migrations (`migrate
 (`sync`, skipped when nothing changed), the checks `run` makes before it plays (database, sync, `desk --gaming` hold),
 the code state and the environment snapshot a run records (`environment`), the frame-time metrics (ported from
 `~/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers, and the `cli` driver that plays one
-Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn benchmark pass through its menus
-(both tested against a fake desktop, not yet run on the game). What does not exist yet: the part of `run` that plays
-and writes rows. Until those are ported, real runs still go
-through the old scripts (`~/bench/bin/hzd-bench.py`, `cp2077-stream-run.py`, and `~/legion-perf-setup/*.sh` on the
-5 Pro). See DESIGN.md, "Porting plan".
+Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn benchmark pass through its menus,
+and `run`, which plays a suite's passes without a stream and writes the run, its passes, their frame times and
+metrics, and `recompute`, which adds the metrics a new metrics version is missing (all tested against a fake desktop;
+no real run is in the database yet). What does not exist yet: stream runs (`gamekit client run`), the import of the
+old results, and gamekit's own dashboard (standalone: it does not plug into
+evalkit's). Until those are ported, stream runs still go through the old scripts (`cp2077-stream-run.py`, and
+`~/legion-perf-setup/*.sh` on the 5 Pro). See DESIGN.md, "Porting plan".
 
 ## Quick start
 
@@ -31,9 +33,13 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 .venv/bin/gamekit lint                    # check games, scenarios, configs, streams and suites against their schemas
 .venv/bin/gamekit list                    # what the repo holds, with version hashes
 .venv/bin/gamekit sync                    # record the current spec versions; does nothing when no spec changed
-.venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit --dry-run
+.venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t no-stream --dry-run
                                           # the passes, and what a real run would check: a real run refuses while a
-                                          # sync is due (`run --sync` syncs first) or `desk on --gaming` holds no queue
+                                          # sync is due (`run --sync` syncs first), `desk on --gaming` holds no queue,
+                                          # or the stream profile opens a stream (that run starts on the client)
+.venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t no-stream
+                                          # play and store them; `git status` first: a run records the commit
+.venv/bin/gamekit recompute [--dry-run]   # add the metric rows a new metrics version is missing, from the stored frames
 .venv/bin/gamekit environment                         # the environment snapshot a run records; reads only
 .venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)
 .venv/bin/gamekit moonlight-stats path/to/moonlight.log  # the statistics block Moonlight prints when a stream ends
@@ -52,7 +58,7 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 | `streams/<name>.yaml` | how the picture reaches a player: no stream, or a Moonlight profile on a client | name + hash of the spec |
 | `suites/<name>.yaml` | scenarios with reps and warm-ups | name + hash |
 | `gamekit/` | the code | git commit, recorded per run |
-| `data/` | the database and stored frame times (not in git) | |
+| `data/` | the database, stored frame times (`frames/<run>/`) and each run's files: proofs, logs, the player's settings backed up before a pass (`runs/<run>/<scenario>/`); not in git | |
 
 `site.toml` holds this machine's values (Steam library, Sunshine address, clients); only `gamekit/site_config.py`
 reads it.
