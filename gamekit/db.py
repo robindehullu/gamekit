@@ -4,7 +4,6 @@ Opening changes nothing (connect). The shape of the file is the business of game
 `gamekit migrate`; filling it from the repo is `gamekit sync`. A pass's frame times are stored as a JSON file under
 data/frames/ with its sha256 in the row, so metrics can be recomputed and the file checked.
 """
-import json
 import sqlite3
 import time
 from pathlib import Path
@@ -67,22 +66,3 @@ def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
     con.execute("PRAGMA foreign_keys = ON")
     return con
 
-
-def sync(con: sqlite3.Connection, specs) -> dict:
-    """Record every current spec version; mark names whose file is gone as retired. Returns counts."""
-    new = retired = 0
-    seen = set()
-    with con:
-        for kind, group in specs.items():
-            for s in group.values():
-                seen.add((kind, s.name))
-                cur = con.execute("INSERT OR IGNORE INTO spec_version VALUES (?,?,?,?,?)",
-                                  (kind, s.name, s.version, json.dumps(s.data, sort_keys=True), now()))
-                new += cur.rowcount
-                con.execute("INSERT INTO spec_current VALUES (?,?,?) ON CONFLICT (kind, name) DO UPDATE SET "
-                            "version = excluded.version", (kind, s.name, s.version))
-        for kind, name in con.execute("SELECT kind, name FROM spec_current WHERE version IS NOT NULL").fetchall():
-            if (kind, name) not in seen:
-                con.execute("UPDATE spec_current SET version = NULL WHERE kind = ? AND name = ?", (kind, name))
-                retired += 1
-    return dict(new_versions=new, retired=retired)

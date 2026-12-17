@@ -43,6 +43,12 @@ transaction, checks the state it changes (a table or column that is already ther
 in `meta.schema_version` last, so a step that fails leaves the version before. Before it changes an existing file,
 `migrate` copies it to `data/backups/`. No step runs while a run is unfinished.
 
+**Sync, and when one is due.** `gamekit sync` checks every spec (a broken one stops it before anything is written)
+and records the current versions. It remembers a fingerprint of what it read (`meta.sync_inputs`: a hash per part,
+games, scenarios, configs with the files they name, streams, suites and the code that makes the versions), so a sync
+with nothing changed writes nothing. `gamekit run` refuses while the fingerprint differs (`SyncDue`), so a run never
+records versions the database has not seen; `run --sync` syncs first. As in evalkit's `sync.py`.
+
 **Which code made a run**: `run.git_commit`, `run.git_dirty` and `run.git_diff_sha` (`gamekit/code_state.py`, as in
 evalkit). Only the code counts (`gamekit/`, `pyproject.toml`, `uv.lock`, `site.toml`); specs have versions of their own.
 A dirty run keeps the sha of its uncommitted changes, so runs made with the same uncommitted code can be grouped. Why now: the first real pass is not in

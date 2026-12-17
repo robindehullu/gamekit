@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import db, drivers, metrics, migrations, paths, specs
+from . import db, drivers, metrics, migrations, paths, specs, sync
 from .collectors import mangohud, moonlight
 
 
@@ -26,13 +26,8 @@ def cmd_list(a):
 
 
 def cmd_sync(a):
-    sp = specs.load()
-    problems = specs.lint(sp)
-    if problems:
-        print("lint fails; fix it first (gamekit lint)", file=sys.stderr)
-        return 1
     con = db.connect(paths.db_path())
-    print(db.sync(con, sp))
+    sync.run(con, paths.root(), force=a.force)
     return 0
 
 
@@ -58,8 +53,29 @@ def cmd_migrate(a):
     return 0
 
 
+def dry_run_checks(a):
+    """What a real run would check before it plays, each with its result; reads only."""
+    path, root = paths.db_path(), paths.root()
+    print("checks a real run makes:")
+    try:
+        con = db.connect(path, readonly=True)
+    except db.SchemaMismatch as e:
+        print(f"  database: refuses: {e}")
+        return
+    print("  database: ok")
+    parts = sync.due(con, root)
+    con.close()
+    if not parts:
+        print("  sync: ok")
+    elif a.sync:
+        print(f"  sync: due ({', '.join(parts)}); --sync syncs first")
+    else:
+        print(f"  sync: refuses: {sync.SyncDue(parts)}")
+
+
 def cmd_run(a):
     sp = specs.load()
+    specs.require_clean(sp)
     passes = specs.plan(sp, a.suite, a.config, a.stream)
     for p in passes:
         tag = "warm-up" if p["warmup"] else f"pass {p['rep']}"
@@ -67,7 +83,13 @@ def cmd_run(a):
               f"{p['stream']}@{p['stream_version']}  {tag}")
     print(f"{len(passes)} passes")
     if a.dry_run:
+        dry_run_checks(a)
         return 0
+    con = db.connect(paths.db_path())
+    if a.sync:
+        sync.run(con, paths.root())
+    else:
+        sync.require(con, paths.root())
     try:
         sc = sp["scenario"][passes[0]["scenario"]]
         drivers.play(sc.data, {}, {}, Path("."), 0)
@@ -94,7 +116,9 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("lint", help="check the spec files").set_defaults(f=cmd_lint)
     sub.add_parser("list", help="games, scenarios, configs, streams and suites with their versions").set_defaults(f=cmd_list)
-    sub.add_parser("sync", help="record the current spec versions in the database").set_defaults(f=cmd_sync)
+    sy = sub.add_parser("sync", help="record the current spec versions in the database, when the specs changed")
+    sy.add_argument("--force", action="store_true", help="sync even when nothing changed since the last sync")
+    sy.set_defaults(f=cmd_sync)
     mg = sub.add_parser("migrate", help="create the database, or bring it to this code's schema (backs it up first)")
     mg.add_argument("--status", action="store_true", help="show the schema and the pending steps; change nothing")
     mg.set_defaults(f=cmd_migrate)
@@ -102,7 +126,8 @@ def main(argv=None):
     r.add_argument("-s", "--suite", required=True)
     r.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
     r.add_argument("-t", "--stream", required=True, help="stream profile, e.g. no-stream")
-    r.add_argument("--dry-run", action="store_true")
+    r.add_argument("--sync", action="store_true", help="sync first when a sync is due (otherwise the run refuses)")
+    r.add_argument("--dry-run", action="store_true", help="show the passes and the checks; change nothing")
     r.set_defaults(f=cmd_run)
     m = sub.add_parser("metrics", help="frame-time metrics of a MangoHud csv or a frames .json list")
     m.add_argument("file")
@@ -115,7 +140,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
     try:
         return a.f(a)
-    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns) as e:
+    except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

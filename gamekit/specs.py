@@ -143,6 +143,13 @@ def lint(specs: dict[str, dict[str, Spec]]) -> list[str]:
     return err
 
 
+def require_clean(specs: dict[str, dict[str, Spec]]):
+    """SpecError listing every problem lint finds; nothing when the specs are clean."""
+    problems = lint(specs)
+    if problems:
+        raise SpecError(f"{len(problems)} problem(s) in the specs (gamekit lint):\n  " + "\n  ".join(problems))
+
+
 def plan(specs, suite: str, configs: list[str], stream: str) -> list[dict]:
     """The passes a run would make, in order: one config per game, chosen from `configs`."""
     try:

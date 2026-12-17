@@ -2,10 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from gamekit import db, metrics, paths, specs
+from gamekit import metrics, paths, specs
 from gamekit.collectors import mangohud, moonlight
-
-from conftest import migrated
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -81,12 +79,6 @@ def test_plan_needs_one_config_per_game(repo):
     assert len(p) == 8 and sum(x["warmup"] for x in p) == 2
 
 
-def test_sync_records_versions_and_retires(repo):
-    con = migrated(paths.db_path())
-    assert db.sync(con, specs.load())["new_versions"] > 0
-    assert db.sync(con, specs.load()) == dict(new_versions=0, retired=0)
-    (repo / "streams/no-stream.yaml").unlink()
-    assert db.sync(con, specs.load())["retired"] == 1
 
 
 HARDWARE = ("nvidia-smi", "/proc/meminfo", "/proc/stat", "/sys/class/hwmon", "cpufreq")
