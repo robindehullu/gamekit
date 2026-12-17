@@ -172,8 +172,12 @@ numbers from a sampler that quietly stopped.
 
 1. The shared hardware package (above): made, with evalkit's `hw.py` and `benchlib.Sampler`; gamekit depends on it.
    Left: the CPU chip name in `site.toml` when `run` starts the sampler, and evalkit's move, in its own change.
-2. Cyberpunk `cli` driver from `cp2077-bench.py` + `cp2077-stream-run.py` (game on `/mnt/nvme`, wait for Steam's
-   "Game process removed" before relaunching).
+2. Cyberpunk `cli` driver from `cp2077-bench.py` + `cp2077-stream-run.py`: made (`gamekit/drivers/cli.py`, tested
+   against a fake desktop, not yet on the real game). It refuses to start while Steam lists the game, plays one pass
+   with the config's `preset_file` and puts the player's settings back. Left: a config's `env` (the launch goes
+   through Steam, whose launch options run `~/bench/bin/game-wrap.sh` with `~/bench/cp2077/env.sh`, outside this
+   repo, so that file's variables are not recorded yet), and the readout checks, which are listed per pass as
+   unchecked.
 3. Horizon `menu` driver from `hzd-bench.py` (screen references, VRAM-drop end marker, 175 s window).
 4. `run` writes passes and frames; `recompute` refreshes metrics for a new metrics version.
 5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`).

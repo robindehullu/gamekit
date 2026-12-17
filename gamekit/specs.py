@@ -195,14 +195,24 @@ GAME = Obj({
     "description": Str(),
     "steam_app_id": Int(min=1),
     "process": Str(),                       # the process name of the running game, e.g. Cyberpunk2077.exe
+    "close_processes": List(Str()),         # what is killed when a pass ends; default: process
     "settings_file": Str(),                 # relative to the Steam library
     "settings_format": Enum(*SETTINGS_FORMATS),
 }, required=("description", "steam_app_id", "process", "settings_file", "settings_format"))
 
 
+CLI_KEYS = {
+    "launch_args": "the flag that runs the benchmark",
+    "results_dir": "where the game writes its results, in the Steam library",
+    "timeout_seconds": "how long from launch to the results",
+}
+
+
 def _scenario_driver(v, where, errs):
-    if v.get("driver") == "cli" and "launch_args" not in v:
-        errs.append(f"{where}: driver cli needs `launch_args` (the flag that runs the benchmark)")
+    if v.get("driver") == "cli":
+        for k, what in CLI_KEYS.items():
+            if k not in v:
+                errs.append(f"{where}: driver cli needs `{k}` ({what})")
 
 
 SCENARIO = Obj({
@@ -211,6 +221,8 @@ SCENARIO = Obj({
     "game": Str(),
     "driver": Enum(*drivers.KINDS),
     "launch_args": List(Str()),
+    "results_dir": Str(),                   # cli: relative to the Steam library
+    "timeout_seconds": Num(min=0, min_open=True),
     "frames": Enum(*FRAME_SOURCES),
     "end": Enum(*END_KINDS),
     "measure_seconds": Num(min=0, min_open=True),

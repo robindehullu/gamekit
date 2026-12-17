@@ -64,5 +64,5 @@ def test_run_refuses_without_the_hold_and_goes_on_with_it(desk, repo, capsys):
     assert cli.main(RUN + ["--dry-run"]) == 0
     assert "gaming hold: refuses: gaming mode is off" in capsys.readouterr().out
     desk(True, True)
-    assert cli.main(RUN) == 2                                    # held: on to the driver, which is not ported
-    assert "not ported" in capsys.readouterr().err
+    assert cli.main(RUN) == 2                                    # held: past the checks, to the run not built yet
+    assert "not built yet" in capsys.readouterr().err

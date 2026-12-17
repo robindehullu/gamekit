@@ -5,6 +5,8 @@ driver: cli
 launch_args: ["--launcher-skip", "--intro-skip", "-benchmark"]
 frames: game_csv                  # benchmarkResults/<time>/frames.csv
 end: results_file                 # the game writes its summary when the route ends
+results_dir: steamapps/compatdata/1091500/pfx/drive_c/users/steamuser/Documents/CD Projekt Red/Cyberpunk 2077/benchmarkResults
+timeout_seconds: 420              # from launch to the results file; shader compilation can take minutes
 measure_seconds: 64
 known_hitches:
   - "RT shader compilation ends ~45 s after launch with one freeze of about 145 ms (driver 620.73); cut by size only"

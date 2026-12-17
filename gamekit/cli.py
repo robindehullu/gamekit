@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import db, drivers, environment, gaming_hold, metrics, migrations, paths, site_config, specs, sync
+from . import db, environment, gaming_hold, metrics, migrations, paths, site_config, specs, sync
 from .collectors import mangohud, moonlight
 
 
@@ -100,13 +100,8 @@ def cmd_run(a):
     else:
         sync.require(con, paths.root())
     gaming_hold.require()
-    try:
-        sc = sp["scenario"][passes[0]["scenario"]]
-        drivers.play(sc.data, {}, {}, Path("."), 0)
-    except drivers.DriverNotPorted as e:
-        print(e, file=sys.stderr)
-        return 2
-    return 0
+    print("run is not built yet (DESIGN.md, porting plan step 4): use --dry-run", file=sys.stderr)
+    return 2
 
 
 def cmd_environment(a):
@@ -144,7 +139,7 @@ def main(argv=None):
     mg = sub.add_parser("migrate", help="create the database, or bring it to this code's schema (backs it up first)")
     mg.add_argument("--status", action="store_true", help="show the schema and the pending steps; change nothing")
     mg.set_defaults(f=cmd_migrate)
-    r = sub.add_parser("run", help="run a suite (drivers not ported yet: use --dry-run)")
+    r = sub.add_parser("run", help="run a suite (not built yet: use --dry-run)")
     r.add_argument("-s", "--suite", required=True)
     r.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
     r.add_argument("-t", "--stream", required=True, help="stream profile, e.g. no-stream")
