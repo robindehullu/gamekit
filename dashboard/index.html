@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>gamekit dashboard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+<script src="/static/theme.js"></script>
+</head><body>
+<header>
+  <h1>gamekit</h1>
+  <nav id="tabs" role="tablist" aria-label="Pages">
+    <button role="tab" data-k="runs" aria-controls="runs">Runs</button>
+    <button role="tab" data-k="compare" aria-controls="compare">Compare</button>
+    <button role="tab" data-k="aside" aria-controls="aside">Set aside</button>
+  </nav>
+  <span id="stamp" role="status"></span>
+  <button id="theme" type="button"></button>
+</header>
+<main>
+  <section id="runs" role="tabpanel" aria-label="Runs"><div id="runs-error"></div><div id="runs-body"></div></section>
+  <section id="compare" role="tabpanel" aria-label="Compare"><div id="compare-error"></div><div id="compare-body"></div></section>
+  <section id="aside" role="tabpanel" aria-label="Set aside"><div id="aside-error"></div><div id="aside-body"></div></section>
+  <section id="run" aria-label="Run"><div id="run-error"></div><div id="run-body"></div></section>
+  <section id="pass" aria-label="Pass"><div id="pass-error"></div><div id="pass-body"></div></section>
+</main>
+<script type="module" src="/static/main.js"></script>
+</body></html>

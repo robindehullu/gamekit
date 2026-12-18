@@ -270,7 +270,8 @@ only the GPU processes show. It never pauses, stops or queues anything; a run st
 ## The dashboard
 
 `gamekit dashboard` serves gamekit's own pages, modelled on evalkit's (a small server, ES modules for the front
-end), but its own code in this repo. It listens on 127.0.0.1 only (from another device, an SSH tunnel) and opens
+end), but its own code in this repo: `gamekit/dashboard.py` (standard library only, GET only, a request to a host name
+that is not local is refused) and `dashboard/` (`index.html`, one module per page in `static/`). It listens on 127.0.0.1 only (from another device, an SSH tunnel) and opens
 the database read-only, so serving it changes nothing. Pages: runs (each run's suite, config, stream profile,
 environment and code state), comparisons (a metric per config and stream profile, by scenario version and metrics
 version), one pass (its frame times over time, frames over 33 and 60 ms, hardware samples, readout results), and
@@ -334,9 +335,13 @@ numbers from a sampler that quietly stopped.
 6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as
    `provenance: imported:<source>`, never rerunnable: made (`gamekit import-history`, `gamekit/history.py`, tested
    against fake sources; dry-run against the real ones). See "Imported results".
-7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): runs and their passes, metrics per config and
-   stream profile, a pass's frame times, invalid passes with their reason. Needs step 4's rows; step 6 gives it
-   history to show.
+7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): made (`gamekit/views.py`,
+   `gamekit/dashboard.py`, `dashboard/`), tested against a temporary database and over HTTP; served on the real
+   database, whose file it left unchanged. Pages: Runs, a run, Compare (one metrics version, one table per scenario
+   version, one row per config version x stream profile version, means over measured passes only), Set aside
+   (invalid and failed passes with their reason) and a pass (frame times, frames over 33.4 and 60 ms, hardware
+   samples, readout, proof, metrics at every version). Left: the page has not been looked at in a browser yet
+   (none on the desktop for an agent); a run's live progress (the runs page refreshes every 15 s).
 8. The compute notice in the dashboard: who else is using the GPU, and whether `desk --gaming` holds evalkit's queue.
    Optional and read-only (see "Standalone from evalkit").
 9. Later: a gamekit queue that takes the gaming hold itself, with its page in gamekit's dashboard.

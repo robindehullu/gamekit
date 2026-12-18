@@ -7,8 +7,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import (client, code_state, db, drivers, environment, frames, gaming_hold, history, metrics, migrations, paths,
-               recompute, runner, site_config, specs, steam, stream, sync)
+from . import (client, code_state, dashboard, db, drivers, environment, frames, gaming_hold, history, metrics,
+               migrations, paths, recompute, runner, site_config, specs, steam, stream, sync)
 from .collectors import mangohud, moonlight
 
 
@@ -236,6 +236,21 @@ def cmd_environment(a):
     return 0
 
 
+def cmd_dashboard(a):
+    db.connect(paths.db_path(), readonly=True).close()     # a missing or old database stops it here, not per page
+    port = a.port if a.port is not None else site_config.value("dashboard", "port")
+    server = dashboard.make_server(port)
+    print(f"gamekit dashboard on http://127.0.0.1:{server.server_port} (database {paths.db_path()}, read-only);"
+          f" from another device: ssh -L {port}:127.0.0.1:{port} desktop", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
 def cmd_metrics(a):
     p = Path(a.file)
     frames = json.loads(p.read_text()) if p.suffix == ".json" else mangohud.frames(p, a.start, a.end)
@@ -294,6 +309,9 @@ def main(argv=None):
     ih.add_argument("--dry-run", action="store_true", help="read and check every source, show what would be written;"
                                                            " change nothing")
     ih.set_defaults(f=cmd_import_history)
+    da = sub.add_parser("dashboard", help="serve gamekit's pages on 127.0.0.1 (runs, comparisons, passes); reads only")
+    da.add_argument("--port", type=int, help="default: site.toml [dashboard] port")
+    da.set_defaults(f=cmd_dashboard)
     m = sub.add_parser("metrics", help="frame-time metrics of a MangoHud csv or a frames .json list")
     m.add_argument("file")
     m.add_argument("--start", type=float, default=0, help="seconds into the log (MangoHud only)")

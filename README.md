@@ -21,8 +21,10 @@ metrics, and `recompute`, which adds the metrics a new metrics version is missin
 the 5 Pro starts the run on the desktop and opens a fresh hidden Moonlight stream for every pass, which the desktop
 checks in Sunshine's log (all tested against fakes; no real run is in the database yet, and gamekit is not installed
 on the 5 Pro yet), and `import-history`, which imports the results of the scripts before gamekit from the tables in
-`imports/` (dry-run against the real sources). What does not exist yet: gamekit's own dashboard (standalone: it does
-not plug into evalkit's). See DESIGN.md, "Porting plan" and "Stream runs".
+`imports/` (dry-run against the real sources), and `dashboard`, gamekit's own pages (runs, comparisons at one metrics
+version, set-aside passes, one pass's frames and hardware), served read-only on 127.0.0.1 (tested against a temporary
+database; served on the real one, whose file it left unchanged). What does not exist yet: the compute notice on the
+dashboard. See DESIGN.md, "Porting plan" and "Stream runs".
 
 ## Quick start
 
@@ -47,6 +49,8 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 .venv/bin/gamekit import-history --dry-run  # what importing the old results (imports/<source>.yaml) would write; reads only
 .venv/bin/gamekit import-history [source]  # import them, once: a second import skips what is there
 .venv/bin/gamekit environment                         # the environment snapshot a run records; reads only
+.venv/bin/gamekit dashboard               # gamekit's pages on http://127.0.0.1:8003 (site.toml [dashboard] port); reads only
+                                          # from the laptop: ssh -L 8003:127.0.0.1:8003 desktop
 .venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)
 .venv/bin/gamekit moonlight-stats path/to/moonlight.log  # the statistics block Moonlight prints when a stream ends
 .venv/bin/python -m pytest -q tests

@@ -14,6 +14,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 .venv/bin/gamekit run -s <suite> -c <config> -t <stream> --dry-run
 .venv/bin/gamekit client run -s <suite> -c <config> -t <stream>   # on a stream client, in its desktop session
 .venv/bin/gamekit import-history [source ...] --dry-run
+.venv/bin/gamekit dashboard                                       # read-only, on 127.0.0.1 (site.toml [dashboard] port)
 .venv/bin/python -m pytest -q tests
 ```
 
@@ -53,13 +54,15 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Spec loading, schemas (one per kind), checks and version hashes | `gamekit/specs.py` |
 | Importing the results of the scripts before gamekit, and where each old label goes | `gamekit/history.py`, `imports/<source>.yaml` |
 | What a sync reads (its fingerprint) and when one is due | `gamekit/sync.py` |
+| What the dashboard shows: which passes a comparison counts, its metrics version, access points, a pass's page | `gamekit/views.py` |
+| Serving the dashboard (routes, local host names only, read-only, errors as status codes) | `gamekit/dashboard.py`; the page is `dashboard/` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
 | Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |
 | Which code produced a run (commit, dirty, sha of the uncommitted diff) | `gamekit/code_state.py` |
 | What a run ran on (driver, Proton, game builds, DLSS DLLs, MangoHud, kernel, access point) | `gamekit/environment.py` |
 | Whether `desk on --gaming` holds evalkit's queue (read only) | `gamekit/gaming_hold.py` |
 | Where the repo root is | `gamekit/paths.py` |
-| This machine's values (Steam library, Sunshine address, Wi-Fi interface, desk and queue files, desktop session, launch env files, clients, the old results folder) | `site.toml`, read only by `gamekit/site_config.py` |
+| This machine's values (Steam library, Sunshine address, dashboard port, Wi-Fi interface, desk and queue files, desktop session, launch env files, clients, the old results folder) | `site.toml`, read only by `gamekit/site_config.py` |
 | Opening the database (`connect` only opens) | `gamekit/db.py` |
 | Tables and every change to their shape: numbered steps | `gamekit/migrations.py` (`gamekit migrate`) |
 
