@@ -45,11 +45,12 @@ def open_raw(path: Path) -> sqlite3.Connection:
     return con
 
 
-def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
+def connect(path: Path, readonly: bool = False, behind_ok: bool = False) -> sqlite3.Connection:
     """Open the database. It changes nothing: migrations are `gamekit migrate`, syncing is `gamekit sync`.
 
     readonly: open the file read-only (`mode=ro`), for commands that only read. A database behind this code's schema
-    raises SchemaMismatch either way; one ahead of it is refused for writing only."""
+    raises SchemaMismatch, unless it is opened read-only with behind_ok (a dry run that shows what a command would do
+    once migrated, and reads only tables every schema has); one ahead of it is refused for writing only."""
     from . import migrations
     want = migrations.LATEST
     if not path.exists():
@@ -59,7 +60,7 @@ def connect(path: Path, readonly: bool = False) -> sqlite3.Connection:
     else:
         con = sqlite3.connect(path, timeout=60)
     have = schema_version(con)
-    if have < want or (have > want and not readonly):
+    if (have < want and not (readonly and behind_ok)) or (have > want and not readonly):
         con.close()
         raise SchemaMismatch(path, have, want)
     con.row_factory = sqlite3.Row

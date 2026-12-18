@@ -1,0 +1,221 @@
+description: >-
+  Cyberpunk 2077 benchmarks of ~/bench/bin/cp2077-stream-run.py on 2026-12-15 and 2026-12-16, one launch each: the
+  stream tuning (t*, v1600, headless), the launch freeze tests (freeze-base, noomm, own*), the image quality presets
+  (Q*) and the stream's cost (cost-*). What each one was: the shared note project-game-streaming,
+  ~/bench/freeze-20261216/README.md and ~/bench/quality-20261216/README.md. The files keep no frames: they come from
+  the game's own results folder of the run.
+reader: cp_stream_run
+folder: stream-tuning
+scenario: cyberpunk_2077.builtin_benchmark
+measured: >-
+  The whole benchmark, the game's own frames.csv of the results folder whose frame count and average match the
+  run's and whose time falls in its timeline, as gamekit's cli driver keeps it.
+
+configs:
+  cyberpunk-2077-rt-ultra-dlss-auto-cap60: >-
+    Active Cyberpunk settings - 2560x1600, RT lighting Ultra, DLSS Auto (Balanced), own 60 fps limiter, V-sync off
+  cyberpunk-2077-imported-medium-1080p-uncapped: >-
+    Medium textures, 1920x1080, DLSS off, RT lighting off, uncapped, as the game reported it (preset B, whose
+    options only had `value` changed)
+  cyberpunk-2077-imported-medium-1080p-cap60: Medium textures, 1920x1080, DLSS off, RT lighting off, 60 fps limiter (preset S1080)
+  cyberpunk-2077-imported-medium-1440p-dlss-cap60: Medium textures, 2560x1440, DLSS on, RT lighting off, 60 fps limiter (preset S1440)
+  cyberpunk-2077-imported-medium-1600p-dlss-cap60: Medium textures, 2560x1600, DLSS on, RT lighting off, 60 fps limiter
+  cyberpunk-2077-imported-medium-1600p-dlss-cap60-no-omm-workaround: >-
+    The same, launched without VKD3D_DISABLE_EXTENSIONS=VK_KHR_opacity_micromap (the Xid 109 workaround)
+  cyberpunk-2077-imported-medium-1600p-dlss-cap60-own-shader-cache: >-
+    The same, with a separate persistent NVIDIA shader cache (how it was set is not recorded)
+  cyberpunk-2077-imported-medium-1600p-dlss-uncapped: Medium textures, 2560x1600, DLSS on, RT lighting off, uncapped
+  cyberpunk-2077-imported-rt-lighting-off-dlss-auto-cap60: High, DLSS Auto (Transformer), RT lighting off, 60 fps limiter (Qh)
+  cyberpunk-2077-imported-rt-lighting-off-dlss-auto-uncapped: High, DLSS Auto (Transformer), RT lighting off, uncapped (Qhu)
+  cyberpunk-2077-imported-rt-medium-dlss-auto-cap60: High, DLSS Auto (Transformer), RT lighting Medium, 60 fps limiter (QhM)
+  cyberpunk-2077-imported-rt-medium-dlss-auto-uncapped: High, DLSS Auto (Transformer), RT lighting Medium, uncapped (QhMu)
+  cyberpunk-2077-imported-rt-ultra-dlss-auto-uncapped: The active settings with the game's limiter off
+
+streams:
+  no-stream:
+    description: No stream open; the game is only drawn on the desktop's (virtual) screen
+    client: null
+  moonlight-5pro-1080p-20mbit:
+    description: Moonlight on the Legion 5 Pro at 1080p and 20 Mbit/s (project-game-streaming, 2026-12-15)
+    client: legion-5pro
+    resolution: 1920x1080
+    bitrate_kbps: 20000
+    opened_by: Moonlight on the 5 Pro, by hand
+  moonlight-5pro-1440p-35mbit:
+    description: Moonlight on the Legion 5 Pro at 1440p and 35 Mbit/s (project-game-streaming, 2026-12-15)
+    client: legion-5pro
+    resolution: 2560x1440
+    bitrate_kbps: 35000
+    opened_by: Moonlight on the 5 Pro, by hand
+  moonlight-5pro-1440p-50mbit:
+    description: Moonlight on the Legion 5 Pro at 1440p and 50 Mbit/s (project-game-streaming, 2026-12-15)
+    client: legion-5pro
+    resolution: 2560x1440
+    bitrate_kbps: 50000
+    opened_by: Moonlight on the 5 Pro, by hand
+  moonlight-5pro-1600p-35mbit:
+    description: >-
+      Moonlight on the Legion 5 Pro with the defaults saved on 2026-12-15: 2560x1600, 60 fps, HEVC, 35 Mbit/s,
+      V-sync and frame pacing off
+    client: legion-5pro
+    resolution: 2560x1600
+    fps: 60
+    bitrate_kbps: 35000
+    codec: HEVC
+    opened_by: Moonlight on the 5 Pro with its saved defaults (hidden-stream.sh for cost-stream*)
+
+skip:
+  "cpb-*": the hardware timeline of a pass of cp2077-runs, read as that table's `timelines`
+  "invalid/*": two runs that overlapped each other (project-game-streaming says to ignore them)
+  UserSettings.before-stream-tuning: the game's settings from before the stream tuning, not a result
+  t4: not described in the notes (Medium, 2560x1440, 60 fps cap by the game's own summary; stream unknown)
+  t5: not described in the notes (Medium, 2560x1440, 60 fps cap by the game's own summary; stream unknown)
+
+
+runs:
+  # 2026-12-15, before the earliest Sunshine log that is kept
+  t1:
+    config: cyberpunk-2077-imported-medium-1080p-uncapped
+    stream: moonlight-5pro-1080p-20mbit
+    preset: presets/cp2077-B.json
+    notes: Without the desktop's Wi-Fi keep-alive
+    stream_reported:
+      - {rep: 0, source: project-game-streaming (shared note) table of 2026-12-15, lost_pct: 0.32, latency_ms: 43,
+         latency_variance_ms: 13}
+  t2:
+    config: cyberpunk-2077-imported-medium-1080p-cap60
+    stream: moonlight-5pro-1080p-20mbit
+    preset: presets/cp2077-S1080.json
+    notes: With the desktop's Wi-Fi keep-alive, as every run after it
+    stream_reported:
+      - {rep: 0, source: project-game-streaming (shared note) table of 2026-12-15, lost_pct: 0.0, latency_ms: 9,
+         latency_variance_ms: 1}
+  t3:
+    config: cyberpunk-2077-imported-medium-1440p-dlss-cap60
+    stream: moonlight-5pro-1440p-35mbit
+    preset: presets/cp2077-S1440.json
+    stream_reported:
+      - {rep: 0, source: project-game-streaming (shared note) table of 2026-12-15, lost_pct: 0.25, latency_ms: 10,
+         latency_variance_ms: 1}
+  t6:
+    config: cyberpunk-2077-imported-medium-1440p-dlss-cap60
+    stream: moonlight-5pro-1440p-50mbit
+    preset: presets/cp2077-S1440.json
+    stream_reported:
+      - {rep: 0, source: project-game-streaming (shared note) table of 2026-12-15, lost_pct: 0.25, latency_ms: 20,
+         latency_variance_ms: 8}
+  v1600:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    preset: presets/cp2077-S1600.json
+    notes: The first run on the virtual 2560x1600 screen
+    stream_reported:
+      - {rep: 0, source: project-game-streaming (shared note), lost_pct: 0.0, latency_ms: 10, latency_variance_ms: 2}
+  headless:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    preset: presets/cp2077-S1600.json
+    notes: >-
+      After `game off`, the HDMI cable unplugged and `game on --now` with no monitor at all; the note names no
+      preset, the game's own summary matches S1600 (Medium, 2560x1600, DLSS on, 60 fps cap)
+    stream_reported:
+      - {rep: 0, source: project-game-streaming (shared note), lost_pct: 0.0, latency_ms: 10, latency_variance_ms: 1}
+
+  # 2026-12-16 morning: the launch freeze tests (~/bench/freeze-20261216/README.md), then the quality presets
+  freeze-base:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+  noomm:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60-no-omm-workaround
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+  own1:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60-own-shader-cache
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+  own2:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60-own-shader-cache
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+  own3:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-cap60-own-shader-cache
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+  Q0u:
+    config: cyberpunk-2077-imported-medium-1600p-dlss-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+    settings: {MaximumFPS_OnOff: false}
+    notes: Made by mk.py and deleted after the runs
+  Qhu:
+    config: cyberpunk-2077-imported-rt-lighting-off-dlss-auto-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+    # what mk.py (~/bench/quality-20261216/) wrote over the preset, `value` and `index`; the runs below reuse it
+    settings: &high
+      TextureQuality: High
+      ShadowMeshQuality: High
+      LocalShadowsQuality: High
+      CascadedShadowsRange: High
+      CascadedShadowsResolution: High
+      VolumetricCloudsQuality: High
+      MaxDynamicDecals: High
+      ScreenSpaceReflectionsQuality: High
+      SubsurfaceScatteringQuality: High
+      ColorPrecision: High
+      MirrorQuality: High
+      LODPreset: High
+      Anisotropy: 16
+      DLSS_BackendPreset: Transformer
+      MaximumFPS_OnOff: false
+    notes: Made by mk.py and deleted after the runs
+  QhMu:
+    config: cyberpunk-2077-imported-rt-medium-dlss-auto-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+    settings: {<<: *high, RayTracedLighting: Medium}
+    notes: Made by mk.py and deleted after the runs
+  QhUu:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-auto-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+    settings: {<<: *high, RayTracedLighting: Ultra}
+    notes: Made by mk.py and deleted after the runs
+  QhM:
+    config: cyberpunk-2077-imported-rt-medium-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    preset: presets/cp2077-QhM.json
+  QhU:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    preset: presets/cp2077-QhU.json
+    notes: presets/cp2077-QhU.json is byte for byte gamekit's presets/cyberpunk_2077/rt-ultra-dlss-auto-cap60.json
+  Qh:
+    config: cyberpunk-2077-imported-rt-lighting-off-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    preset: presets/cp2077-Qh.json
+
+  # 2026-12-16 evening: stream-cost.sh, the uncapped Qhu preset without and with the hidden stream
+  cost-nostream1:
+    config: cyberpunk-2077-imported-rt-lighting-off-dlss-auto-uncapped
+    stream: no-stream
+    preset: freeze-20261216/UserSettings.before.json
+    settings: *high
+  cost-nostream2:
+    config: cyberpunk-2077-imported-rt-lighting-off-dlss-auto-uncapped
+    stream: no-stream
+    preset: freeze-20261216/UserSettings.before.json
+    settings: *high
+  cost-stream1:
+    config: cyberpunk-2077-imported-rt-lighting-off-dlss-auto-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+    settings: *high
+    notes: On the weak access point
+  cost-stream2:
+    config: cyberpunk-2077-imported-rt-lighting-off-dlss-auto-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    preset: freeze-20261216/UserSettings.before.json
+    settings: *high
+    notes: On the weak access point

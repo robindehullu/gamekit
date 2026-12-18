@@ -348,6 +348,71 @@ SUITE = Obj({
 
 SCHEMAS = {"game": GAME, "scenario": SCENARIO, "config": CONFIG, "stream": STREAM, "suite": SUITE}
 
+# The tables of `gamekit import-history` (gamekit/history.py): imports/<source>.yaml says what an old source's files
+# cannot (under which config and stream profile each old label goes, what the notes of the time say about it, which
+# files are left out and why); imports/desktop.yaml says what the desktop ran on before gamekit recorded it.
+IMPORT_READERS = ("hzd_bench", "cp_bench", "cp_stream_run")
+
+STREAM_REPORT = Obj({                       # what the client's own log of the time says about one pass's stream
+    "rep": Int(min=0),
+    "source": Str(),                        # the file it was read from
+    "lost_pct": Num(min=0),                 # Moonlight: frames dropped by the network
+    "latency_ms": Num(min=0),               # Moonlight: average network latency
+    "latency_variance_ms": Num(min=0),
+    "ping_loss_pct": Num(min=0),            # the client's ping to the desktop during the stream
+    "ping_rtt_avg_ms": Num(min=0),
+    "note": Str(),
+}, required=("rep", "source"))
+
+IMPORT_STREAM = Obj({                       # a stream profile as the old notes record it: what is not known is left out
+    "description": Str(),
+    "client": Either(Null(), Str(), expected="a client of site.toml, or empty for no stream"),
+    "resolution": Str(pattern=r"[1-9]\d*x[1-9]\d*"),
+    "fps": Int(min=1),
+    "bitrate_kbps": Int(min=1),
+    "codec": Enum(*CODECS),
+    "options": List(Str()),
+    "opened_by": Str(),                     # how the stream was opened, in words (a script, Moonlight by hand)
+}, required=("description", "client"))
+
+IMPORT_RUN = Obj({
+    "config": Str(),                        # a config of configs/, or <game>-imported-<setup>, under `configs`
+    "stream": Str(),                        # a stream profile under the table's `streams`
+    "dlss": Str(),                          # the version of the game's nvngx_dlss.dll for this run
+    "preset": Str(),                        # cp_stream_run: the settings file the run used, under [history] bench
+    "settings": Map(Either(Str(nonempty=False), Num(), Bool(), expected="text, a number or true/false")),
+    "env": Map(Str(nonempty=False), keys=Str(pattern=r"[A-Za-z_][A-Za-z0-9_]*")),
+    "other_load": Str(),                    # a file of the source folder: times other work was seen, one per line
+    "notes": Str(),                         # what the notes of the time say about the run, for a person
+    "invalid": List(Obj({"rep": Int(min=0), "reason": Str()}, required=("rep", "reason"))),
+    "stream_reported": List(STREAM_REPORT),
+}, required=("config", "stream"))
+
+IMPORT_TABLE = Obj({
+    "description": Str(),
+    "reader": Enum(*IMPORT_READERS),
+    "folder": Str(),                        # the source folder, under [history] bench
+    "timelines": Str(),                     # cp_bench: the folder of its passes' hardware timelines (cpb-<label>-<i>.json)
+    "scenario": Str(),                      # the scenario its passes are passes of
+    "measured": Str(),                      # what the old script measured, in words
+    "preset_file": Str(),                   # hzd_bench, cp_bench: the preset in presets/ every launch started from
+    "configs": Map(Str()),                  # name: description, for each config the runs name
+    "streams": Map(IMPORT_STREAM),          # name: profile, for each stream profile the runs name
+    "runs": Map(IMPORT_RUN),                # old label: where it goes
+    "skip": Map(Str()),                     # old label or glob: why it is left out
+}, required=("description", "reader", "folder", "scenario", "measured", "configs", "streams", "runs"))
+
+IMPORT_DESKTOP = Obj({
+    "description": Str(),
+    "gpu_driver": Str(),
+    "proton": Str(),                        # the Proton version both games ran on
+    "wifi": List(Obj({                      # access points wifi0 was associated with, from the kernel journal
+        "from": Str(pattern=r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"),
+        "bssid": Str(pattern=r"([0-9a-f]{2}:){5}[0-9a-f]{2}"),
+        "name": Str(),
+    }, required=("from", "bssid", "name")), min=1),
+}, required=("description", "gpu_driver", "proton", "wifi"))
+
 
 # ---------- loading and versions ----------
 

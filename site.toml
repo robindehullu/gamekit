@@ -14,6 +14,9 @@ desk_state_dir = "~/.cache/game-mode"   # `desk` (~/.local/bin/desk) writes `on`
 evalkit_run_queue = "~/bench/evalkit/data/run-queue.json"   # evalkit's queue; `paused` while desk holds it
 desktop_env = "~/bench/bin/desk-env.sh"  # exports the desktop session's DISPLAY and XAUTHORITY, for screenshots
 
+[history]                               # the results of the scripts before gamekit, for `gamekit import-history`
+bench = "~/bench"                       # the folders imports/<source>.yaml names are under it
+
 [launch_env_files]                      # per game: the file its Steam launch option sources through ~/bench/bin/game-wrap.sh
 horizon_zero_dawn = "~/bench/hzd/env.sh"
 cyberpunk_2077 = "~/bench/cp2077/env.sh"

@@ -7,8 +7,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import (client, code_state, db, drivers, environment, frames, gaming_hold, metrics, migrations, paths, recompute,
-               runner, site_config, specs, steam, stream, sync)
+from . import (client, code_state, db, drivers, environment, frames, gaming_hold, history, metrics, migrations, paths,
+               recompute, runner, site_config, specs, steam, stream, sync)
 from .collectors import mangohud, moonlight
 
 
@@ -202,6 +202,28 @@ def cmd_recompute(a):
     return 0
 
 
+def cmd_import_history(a):
+    path, root = paths.db_path(), paths.root()
+    if a.dry_run:
+        con = db.connect(path, readonly=True, behind_ok=True) if path.exists() else None
+        have = db.schema_version(con) if con is not None else None
+        if have is not None and have < migrations.LATEST:
+            print(f"note: {path} is at schema {have}: a real import needs `gamekit migrate` "
+                  f"(schema {migrations.LATEST}) first")
+    else:
+        con = db.connect(path)
+    try:
+        n = history.run(con, root, a.source, a.dry_run)
+    finally:
+        if con is not None:
+            con.close()
+    if a.dry_run:
+        print(f"dry run: nothing written ({n['already']} run(s) imported before, {n['skipped']} file(s) left out)")
+    else:
+        print(f"{n['runs']} run(s) with {n['passes']} pass(es) imported; {n['already']} imported before")
+    return 0
+
+
 def cmd_environment(a):
     sp = specs.load()
     names = a.game or sorted(sp["game"])
@@ -266,6 +288,12 @@ def main(argv=None):
                                           "stored frame times")
     rc.add_argument("--dry-run", action="store_true", help="count the passes without metrics; change nothing")
     rc.set_defaults(f=cmd_recompute)
+    ih = sub.add_parser("import-history", help="import the results of the scripts before gamekit (imports/<source>.yaml),"
+                                               " each old run once, as provenance imported:<source>")
+    ih.add_argument("source", nargs="*", help="a table of imports/ (default: all of them)")
+    ih.add_argument("--dry-run", action="store_true", help="read and check every source, show what would be written;"
+                                                           " change nothing")
+    ih.set_defaults(f=cmd_import_history)
     m = sub.add_parser("metrics", help="frame-time metrics of a MangoHud csv or a frames .json list")
     m.add_argument("file")
     m.add_argument("--start", type=float, default=0, help="seconds into the log (MangoHud only)")
@@ -283,6 +311,7 @@ def main(argv=None):
         return a.f(a)
     except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue, environment.NotInstalled,
             gaming_hold.GamingNotHeld, site_config.SiteConfigError, frames.FramesChanged, drivers.PassFailed,
+            history.ImportTableError, history.SourceMismatch,
             steam.GameAlreadyRunning, steam.GameDidNotClose, stream.StreamDidNotOpen, stream.ClientBusy,
             stream.NoRequest, client.DesktopUnreachable, client.DesktopRefused, client.MoonlightFailed,
             client.MoonlightRunning, client.NotAStream) as e:

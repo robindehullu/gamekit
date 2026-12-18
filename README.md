@@ -20,8 +20,9 @@ and `run`, which plays a suite's passes and writes the run, its passes, their fr
 metrics, and `recompute`, which adds the metrics a new metrics version is missing, and stream runs: `gamekit client run` on
 the 5 Pro starts the run on the desktop and opens a fresh hidden Moonlight stream for every pass, which the desktop
 checks in Sunshine's log (all tested against fakes; no real run is in the database yet, and gamekit is not installed
-on the 5 Pro yet). What does not exist yet: the import of the old results, and gamekit's own dashboard (standalone:
-it does not plug into evalkit's). See DESIGN.md, "Porting plan" and "Stream runs".
+on the 5 Pro yet), and `import-history`, which imports the results of the scripts before gamekit from the tables in
+`imports/` (dry-run against the real sources). What does not exist yet: gamekit's own dashboard (standalone: it does
+not plug into evalkit's). See DESIGN.md, "Porting plan" and "Stream runs".
 
 ## Quick start
 
@@ -43,6 +44,8 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 #   .venv/bin/gamekit client run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit
 .venv/bin/gamekit client request legion-5pro          # what the client's run asks of it now; reads only
 .venv/bin/gamekit recompute [--dry-run]   # add the metric rows a new metrics version is missing, from the stored frames
+.venv/bin/gamekit import-history --dry-run  # what importing the old results (imports/<source>.yaml) would write; reads only
+.venv/bin/gamekit import-history [source]  # import them, once: a second import skips what is there
 .venv/bin/gamekit environment                         # the environment snapshot a run records; reads only
 .venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)
 .venv/bin/gamekit moonlight-stats path/to/moonlight.log  # the statistics block Moonlight prints when a stream ends
@@ -60,6 +63,7 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 | `readouts/<game>/<what>.png` | reference images of screenshot readout checks | part of the config that names it |
 | `streams/<name>.yaml` | how the picture reaches a player: no stream, or a Moonlight profile on a client | name + hash of the spec |
 | `suites/<name>.yaml` | scenarios with reps and warm-ups | name + hash |
+| `imports/<source>.yaml` | how the results of the old scripts map to configs and stream profiles; `desktop.yaml`: what they did not record | file name |
 | `gamekit/` | the code | git commit, recorded per run |
 | `data/` | the database, stored frame times (`frames/<run>/`) and each run's files: proofs, logs, the player's settings backed up before a pass (`runs/<run>/<scenario>/`); not in git | |
 

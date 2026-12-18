@@ -219,4 +219,21 @@ def _pass_notes(con):
     return {"columns added": 1}
 
 
+# ---------- step 4: which old result a run was imported from ----------
+
+@step(4, "run.imported_from: the old result an imported run comes from, once each")
+def _imported_from(con):
+    """run.imported_from: `<source>/<label>` for a run `gamekit import-history` made from the results of the scripts
+    before gamekit (its provenance is `imported:<source>`); NULL for a run gamekit played. A unique index keeps one
+    run per old label, so an import that is run twice adds nothing."""
+    n = {}
+    if "imported_from" not in {r[1] for r in con.execute("PRAGMA table_info(run)")}:
+        con.execute("ALTER TABLE run ADD COLUMN imported_from TEXT")
+        n["columns added"] = 1
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'run_imported_from'").fetchone():
+        con.execute("CREATE UNIQUE INDEX run_imported_from ON run (imported_from) WHERE imported_from IS NOT NULL")
+        n["indexes added"] = 1
+    return n
+
+
 LATEST = max(STEPS)

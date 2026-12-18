@@ -1,0 +1,149 @@
+description: >-
+  Horizon Zero Dawn runs of ~/bench/bin/hzd-bench.py on 2026-12-16 and 2026-12-17, one launch per label with run 0
+  as the warm-up. What each label set and what came of it: ~/bench/hzd/README.md.
+reader: hzd_bench
+folder: hzd
+scenario: horizon_zero_dawn.builtin_benchmark
+measured: >-
+  The 175 s before the end of the route (the longest frame within 12 s before and 4 s after VRAM fell 3000 MiB below
+  its peak), from the launch's MangoHud log, as gamekit's menu driver measures; the results screen's screenshot is
+  the proof.
+preset_file: presets/horizon_zero_dawn/ultra-dlss-balanced.ini   # ~/bench/hzd/base.ini, byte for byte
+
+configs:
+  horizon-zero-dawn-dlaa-cap60: >-
+    Robin's play setup of 2026-12-16 - all Ultra, DLAA through DLSS 310, 60 fps cap from VKD3D, V-sync off
+  horizon-zero-dawn-imported-dlss-balanced: Robin's settings (all Ultra/High, DLSS Balanced), V-sync off, uncapped
+  horizon-zero-dawn-imported-dlss-balanced-gamemode: The same, launched through gamemoderun
+  horizon-zero-dawn-imported-dlss-quality: Robin's settings with DLSS Quality, V-sync off, uncapped
+  horizon-zero-dawn-imported-native: Robin's settings without upscaling, V-sync off, uncapped
+  horizon-zero-dawn-imported-native-vsync: Robin's settings without upscaling, V-sync on (60 Hz)
+  horizon-zero-dawn-imported-native-cap60-game-limiter: Without upscaling, V-sync off, the game's own 60 fps limiter
+  horizon-zero-dawn-imported-native-cap60-vkd3d: Without upscaling, V-sync off, 60 fps cap from VKD3D_FRAME_RATE
+  horizon-zero-dawn-imported-dlaa: DLAA through the DXVK-NVAPI override, V-sync off, uncapped
+  horizon-zero-dawn-imported-dlaa-cap60-vsync: DLAA, 60 fps cap from VKD3D, V-sync on
+
+streams:
+  no-stream:
+    description: No stream open; the game is only drawn on the desktop's (virtual) screen
+    client: null
+  moonlight-5pro-1600p-35mbit:
+    description: Moonlight on the Legion 5 Pro in a hidden Xwayland window, the desk --gaming defaults
+    client: legion-5pro
+    resolution: 2560x1600
+    fps: 60
+    bitrate_kbps: 35000
+    codec: HEVC
+    options: [--display-mode, windowed, --no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]
+    opened_by: hidden-stream.sh on the 5 Pro (a copy is in ~/bench/stream-tuning/laptop/)
+
+runs:
+  base:
+    config: horizon-zero-dawn-imported-dlss-balanced
+    stream: no-stream
+    dlss: "2.3.5.0"
+  dlssq:
+    config: horizon-zero-dawn-imported-dlss-quality
+    stream: no-stream
+    dlss: "2.3.5.0"
+  native:
+    config: horizon-zero-dawn-imported-native
+    stream: no-stream
+    dlss: "2.3.5.0"
+  gamemode:
+    config: horizon-zero-dawn-imported-dlss-balanced-gamemode
+    stream: no-stream
+    dlss: "2.3.5.0"
+    notes: GameMode was not authorised to change the CPU governor (pkexec refused), README finding 5
+  base2:
+    config: horizon-zero-dawn-imported-dlss-balanced
+    stream: no-stream
+    dlss: "2.3.5.0"
+  dlssq-ind:
+    config: horizon-zero-dawn-imported-dlss-quality
+    stream: no-stream
+    dlss: "2.3.5.0"
+    notes: The warm-up only; with the DLSS indicator on screen
+  dlssq-new:
+    config: horizon-zero-dawn-imported-dlss-quality
+    stream: no-stream
+    dlss: "2.3.5.0"
+    notes: The DLSS override variables do nothing for DLSS 2.3.5, so this is DLSS Quality as dlssq (README finding 6)
+  native60v:
+    config: horizon-zero-dawn-imported-native-vsync
+    stream: no-stream
+    dlss: "2.3.5.0"
+  native60l:
+    config: horizon-zero-dawn-imported-native-cap60-game-limiter
+    stream: no-stream
+    dlss: "2.3.5.0"
+  dlss310q:
+    config: horizon-zero-dawn-imported-dlss-quality
+    stream: no-stream
+    dlss: "310.9.1.0"
+    notes: Cyberpunk's nvngx_dlss.dll copied into the game for this run (batch3.sh)
+  native60k:
+    config: horizon-zero-dawn-imported-native-cap60-vkd3d
+    stream: no-stream
+    dlss: "2.3.5.0"
+  dlaa310:
+    config: horizon-zero-dawn-imported-dlaa
+    stream: no-stream
+    dlss: "310.9.1.0"
+    notes: Cyberpunk's nvngx_dlss.dll copied into the game for this run (batch5.sh)
+  base-stream:
+    config: horizon-zero-dawn-imported-dlss-balanced
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "2.3.5.0"
+    notes: >-
+      On the weak access point: the stream lost 10-20% of its frames in bursts (README finding 2, rerun as
+      base-stream-1217)
+  final-stream:
+    config: horizon-zero-dawn-dlaa-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "310.9.1.0"
+    notes: >-
+      With UpscaleQuality=Quality set as well, which DLAA overrides. On the weak access point (README finding 2).
+      stream-cost.sh copied Cyberpunk's nvngx_dlss.dll into the game before this run, and it stayed.
+  play-stream:
+    config: horizon-zero-dawn-imported-dlaa-cap60-vsync
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "310.9.1.0"
+    notes: >-
+      One 354 ms freeze and several 33-55 ms frames with V-sync on and the limiter; cause not found (README finding
+      4). On the weak access point.
+  play2-stream:
+    config: horizon-zero-dawn-dlaa-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "310.9.1.0"
+    notes: On the weak access point (README finding 2, rerun as play2-stream-1217)
+  base-1217:
+    config: horizon-zero-dawn-imported-dlss-balanced
+    stream: no-stream
+    dlss: "2.3.5.0"
+    other_load: rerun-base-1217.busy
+    notes: >-
+      Rerun by hzd-rerun.sh on the strong access point. evalkit's pytest ran during part of it; run 1 (137.3 fps) was
+      hit for all of its 3 minutes, runs 2 and 3 were undisturbed (README finding 2).
+  base-stream-1217:
+    config: horizon-zero-dawn-imported-dlss-balanced
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "2.3.5.0"
+    other_load: rerun-base-stream-1217.busy
+    notes: >-
+      Rerun on the strong access point: 0.06% of the stream's frames lost to the network and 0.5-0.9% to jitter
+      (README finding 2). Run 2 was undisturbed by other work.
+  play2-1217:
+    config: horizon-zero-dawn-dlaa-cap60
+    stream: no-stream
+    dlss: "310.9.1.0"
+    other_load: rerun-play2-1217.busy
+    notes: The active setup without a stream, as the control of play2-stream-1217
+  play2-stream-1217:
+    config: horizon-zero-dawn-dlaa-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "310.9.1.0"
+    other_load: rerun-play2-stream-1217.busy
+    notes: >-
+      On the strong access point. Every run overlapped with evalkit's tests (75-140 s of each route) and still held
+      60.0 fps (README finding 2).

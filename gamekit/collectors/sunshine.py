@@ -61,15 +61,40 @@ def sessions(text: str) -> list[Session]:
 
 
 def during(text: str, t0: float, t1: float) -> dict:
-    """The session open from t0 to t1, as stored with a pass; NoSession when none was open over the whole window."""
-    for s in sessions(text):
-        if s.started > t0 or (s.ended is not None and s.ended < t0):
+    """The session open from t0 to t1, as stored with a pass; NoSession when none was open over the whole window. A
+    session the log never ends (the client vanished) ends when the next one starts, and is open still if none does."""
+    found = sessions(text)
+    for i, s in enumerate(found):
+        end = s.ended if s.ended is not None or i + 1 == len(found) else found[i + 1].started
+        if s.started > t0 or (end is not None and end < t0):
             continue
-        if s.ended is not None and s.ended < t1:
-            raise NoSession(f"the Sunshine session ended {t1 - s.ended:.0f} s before the measured window did")
+        if end is not None and end < t1:
+            raise NoSession(f"the Sunshine session ended {t1 - end:.0f} s before the measured window did")
         return {"encoder": s.encoder, "bitrate_kbps": s.bitrate_kbps, "seconds_open_before": round(t0 - s.started, 1),
                 "send_failures": sum(t0 <= f <= t1 for f in s.send_failures)}
     raise NoSession("no Sunshine session was open when the measured window started")
+
+
+def span(text: str) -> tuple[float, float] | None:
+    """The first and the last time of one log file; None when it has no timed line."""
+    times = [_time(m[1]) for line in text.splitlines() if (m := LINE.match(line))]
+    return (times[0], times[-1]) if times else None
+
+
+def open_during(text: str, t0: float, t1: float) -> list[Session]:
+    """The sessions of one log file that were open at any moment from t0 to t1. A session the file never ends (the
+    client vanished, Sunshine stopped, or the file ends) counts as open until the next session starts or the file
+    ends."""
+    out = []
+    found = sessions(text)
+    last = span(text)
+    for i, s in enumerate(found):
+        end = s.ended
+        if end is None:
+            end = found[i + 1].started if i + 1 < len(found) else last[1]
+        if s.started <= t1 and end >= t0:
+            out.append(s)
+    return out
 
 
 def read(path: Path, t0: float, t1: float) -> dict:

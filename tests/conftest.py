@@ -35,7 +35,7 @@ def no_real_desktop(monkeypatch):
 def repo(tmp_path, monkeypatch):
     """A copy of the repo's specs and site.toml in a temporary folder, as GAMEKIT_ROOT: its database is
     tmp_path/data/gamekit.sqlite, never the real one."""
-    for d in ("games", "scenarios", "configs", "streams", "suites", "presets", "readouts"):
+    for d in ("games", "scenarios", "configs", "streams", "suites", "presets", "readouts", "imports"):
         if (paths.CHECKOUT / d).exists():
             shutil.copytree(paths.CHECKOUT / d, tmp_path / d)
     site = (paths.CHECKOUT / "site.toml").read_text()
@@ -43,7 +43,7 @@ def repo(tmp_path, monkeypatch):
         line = next(x for x in site.splitlines() if x.startswith(f"{key} ="))
         site = site.replace(line, f'{key} = "{tmp_path / "desk" / key}"')
     for key in ("steam_library", "steam_console_log", "desktop_env", "horizon_zero_dawn", "cyberpunk_2077",
-                "sunshine_log"):
+                "sunshine_log", "bench"):
         line = next(x for x in site.splitlines() if x.startswith(f"{key} ="))   # never this machine's games
         site = site.replace(line, f'{key} = "{tmp_path / "machine" / key}"')
     (tmp_path / "site.toml").write_text(site)

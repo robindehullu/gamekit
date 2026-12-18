@@ -220,6 +220,35 @@ connect to display :9"), and only stops what it started. `gamekit client run` ru
 `stream-bitrate.sh` becomes stream profiles that differ in bitrate, one run each; `hzd-rerun.sh` and
 `acm-stream.sh` (wait for a quiet desktop, note other work) are what `run` does per pass already.
 
+## Imported results
+
+The results of the scripts before gamekit (`hzd-bench.py`, `cp-bench.py`, `cp2077-stream-run.py`) are imported once
+by `gamekit import-history [source ...] [--dry-run]`, as runs with `provenance = imported:<source>` and
+`imported_from = <source>/<label>` (unique: migration step 4), so a second import skips what is there. Each source
+folder has a table, `imports/<source>.yaml` (schema `specs.IMPORT_TABLE`), written by hand from the notes of the
+time: which config and stream profile every old label was, and what the notes say (invalid passes with a reason, the
+client's own stream statistics, other load). Every file of the folder must be under `runs` or match a `skip` glob,
+so nothing is left out unseen. `imports/desktop.yaml` holds what the old files did not record: the driver, Proton and
+the access points wifi0 was on (from the kernel journal).
+
+- **Names, as evalkit does it.** An old setup that a current config reproduces goes under that config's name, with a
+  version of its own (`imported-<sha12>` of the spec the table describes), so history sits beside new runs but no
+  report mixes versions. Other setups get `<game>-imported-<setup>` names. Imported versions are stored in
+  `spec_version` only, never in `spec_current`: `sync` leaves them alone and `run` cannot pick them.
+- **Frames, never numbers.** Metrics are computed from the frames by `metrics.py`, never copied. Horizon's frames are
+  found in the MangoHud log of the launch (which gives each pass's wall-clock window); Cyberpunk's are the game's own
+  `frames.csv` of the one results folder inside the pass's window, and must equal the old file's frames. A pass
+  found in no log, or in two folders, stops the import before anything is written.
+- **Checked against Sunshine's log.** A stream pass needs a Sunshine session over its measured seconds (or it is
+  invalid); a no-stream pass with a session open is invalid. Passes from before the oldest log kept say so and keep
+  the table's word.
+- **Kept with the run.** The source files are copied to `data/runs/<run>/imported/`; the proof (screenshot, results
+  folder), frames and metric rows are written as a real run writes them. One transaction per run: a run that fails
+  is rolled back with its files.
+
+What was left out, and why, is in the tables' `skip` (the stream-tuning runs t4 and t5 are not described anywhere;
+`invalid/` overlapped).
+
 ## Standalone from evalkit
 
 gamekit follows evalkit's rules and layout but does not depend on it: it imports no evalkit code, writes nothing
@@ -303,7 +332,8 @@ numbers from a sampler that quietly stopped.
    (a checkout of both repos and `uv sync`), the first real stream run, and Moonlight's per-event drops ("Network
    dropped N frames") cut to the measured seconds, which needs the client's clock against the desktop's.
 6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as
-   `provenance: imported:<source>`, never rerunnable.
+   `provenance: imported:<source>`, never rerunnable: made (`gamekit import-history`, `gamekit/history.py`, tested
+   against fake sources; dry-run against the real ones). See "Imported results".
 7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): runs and their passes, metrics per config and
    stream profile, a pass's frame times, invalid passes with their reason. Needs step 4's rows; step 6 gives it
    history to show.

@@ -139,6 +139,26 @@ def test_step_3_adds_notes_json_to_a_schema_2_database(tmp_path):
                 "VALUES ('s', 'v', 't', 'v', 'now', 'done')")
     con.execute("INSERT INTO pass (run_id, scenario, scenario_version, config, config_version, rep, warmup, status) "
                 "VALUES (1, 'g.r', 'v', 'c', 'v', 0, 0, 'ok')")
-    assert migrations.migrate(con, log=lambda *a: None) == [(3, {"columns added": 1})]
+    assert migrations.migrate(con, log=lambda *a: None)[0] == (3, {"columns added": 1})
     assert con.execute("SELECT notes_json FROM pass").fetchall()[0][0] is None
     assert migrations._pass_notes(con) == {}
+
+
+def test_step_4_adds_imported_from_to_a_schema_3_database_and_keeps_it_unique(tmp_path):
+    path = tmp_path / "g.sqlite"
+    old_database(path)
+    con = db.open_raw(path)
+    migrations._git_diff_sha(con)
+    migrations._pass_notes(con)
+    migrations.stamp(con, 3)
+    con.execute("INSERT INTO run (suite, suite_version, stream, stream_version, started, status) "
+                "VALUES ('s', 'v', 't', 'v', 'now', 'done')")
+    assert migrations.migrate(con, log=lambda *a: None) == [(4, {"columns added": 1, "indexes added": 1})]
+    assert con.execute("SELECT imported_from FROM run").fetchall()[0][0] is None
+    assert migrations._imported_from(con) == {}
+    insert = ("INSERT INTO run (suite, suite_version, stream, stream_version, started, status, provenance,"
+              " imported_from) VALUES ('s', 'v', 't', 'v', 'now', 'done', ?, ?)")
+    con.execute(insert, (None, None))                       # many runs made by gamekit: NULL is not a duplicate
+    con.execute(insert, ("imported:hzd-runs", "hzd-runs/base"))
+    with pytest.raises(sqlite3.IntegrityError):
+        con.execute(insert, ("imported:hzd-runs", "hzd-runs/base"))

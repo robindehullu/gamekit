@@ -1,0 +1,183 @@
+description: >-
+  Cyberpunk 2077 runs of ~/bench/bin/cp-bench.py on 2026-12-16 (19:53-21:33), each launch one built-in benchmark;
+  bitrate runs (br<Mbit/s>-<time>) from stream-bitrate.sh on the 5 Pro. What each label set and what came of it:
+  ~/bench/cp2077/README.md.
+reader: cp_bench
+folder: cp2077
+timelines: stream-tuning          # cpb-<label>-<i>.json: each pass's hardware timeline, by cp2077-stream-run.py
+scenario: cyberpunk_2077.builtin_benchmark
+measured: >-
+  The whole benchmark, the game's own frames.csv, as gamekit's cli driver keeps it. cp-bench.py's own numbers cut
+  the RT hitch (the first frame of 120-175 ms and the 10 after it); gamekit's metrics do not.
+preset_file: presets/cyberpunk_2077/rt-ultra-dlss-auto-cap60.json   # ~/bench/cp2077/base.json, byte for byte
+
+configs:
+  cyberpunk-2077-rt-ultra-dlss-auto-cap60: >-
+    Active Cyberpunk settings - 2560x1600, RT lighting Ultra, DLSS Auto (Balanced), own 60 fps limiter, V-sync off
+  cyberpunk-2077-imported-rt-ultra-dlss-auto-cap60-vkd3d: The active settings with the game's limiter off and VKD3D_FRAME_RATE=60
+  cyberpunk-2077-imported-rt-ultra-dlss-auto-preset-k-cap60: The active settings with DLSS preset K forced through DXVK-NVAPI
+  cyberpunk-2077-imported-rt-ultra-dlss-auto-uncapped: The active settings with the game's limiter off
+  cyberpunk-2077-imported-rt-ultra-dlss-quality-uncapped: The active settings with DLSS Quality, uncapped
+  cyberpunk-2077-imported-rt-medium-dlss-quality-uncapped: DLSS Quality and RT lighting Medium, uncapped
+  cyberpunk-2077-imported-rt-ultra-dlss-performance-uncapped: The active settings with DLSS Performance, uncapped
+  cyberpunk-2077-imported-rt-ultra-dlss-balanced-transformer2-uncapped: >-
+    DLSS Balanced with DLSS_BackendPreset Transformer2, uncapped; the DLSS readout showed preset E (README)
+  cyberpunk-2077-imported-rt-ultra-dlss-performance-transformer2-uncapped: >-
+    DLSS Performance with DLSS_BackendPreset Transformer2, uncapped; the DLSS readout showed preset E (README)
+  cyberpunk-2077-imported-rt-ultra-fog-medium-uncapped: The active settings with volumetric fog and clouds Medium, uncapped
+  cyberpunk-2077-imported-rt-ultra-no-local-rt-shadows-uncapped: The active settings without RT local shadows, uncapped
+  cyberpunk-2077-imported-rt-ultra-no-sun-rt-shadows-uncapped: The active settings without RT sun shadows, uncapped
+
+streams:
+  no-stream:
+    description: No stream open; the game is only drawn on the desktop's (virtual) screen
+    client: null
+  moonlight-5pro-1600p-35mbit:
+    description: Moonlight on the Legion 5 Pro in a hidden Xwayland window, the desk --gaming defaults
+    client: legion-5pro
+    resolution: 2560x1600
+    fps: 60
+    bitrate_kbps: 35000
+    codec: HEVC
+    options: [--display-mode, windowed, --no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]
+    opened_by: hidden-stream.sh on the 5 Pro (a copy is in ~/bench/stream-tuning/laptop/)
+  moonlight-5pro-1600p-15mbit:
+    description: The same at 15 Mbit/s
+    client: legion-5pro
+    resolution: 2560x1600
+    fps: 60
+    bitrate_kbps: 15000
+    codec: HEVC
+    options: [--display-mode, windowed, --no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]
+    opened_by: BITRATE=15000 hidden-stream.sh on the 5 Pro (a copy is in ~/bench/stream-tuning/laptop/)
+
+runs:
+  now:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: no-stream
+  extcap:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-auto-cap60-vkd3d
+    stream: no-stream
+  uncap:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-auto-uncapped
+    stream: no-stream
+  q-rtultra:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-quality-uncapped
+    stream: no-stream
+  q-rtmedium:
+    config: cyberpunk-2077-imported-rt-medium-dlss-quality-uncapped
+    stream: no-stream
+  t2-balanced:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-balanced-transformer2-uncapped
+    stream: no-stream
+  t2-perf:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-performance-transformer2-uncapped
+    stream: no-stream
+  now-st:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    notes: On the weak access point; run 0 froze for 4.9 s (README, section 2)
+  extcap-st:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-auto-cap60-vkd3d
+    stream: moonlight-5pro-1600p-35mbit
+    notes: On the weak access point; run 1 froze for 0.6 s (README, section 2)
+  k-st:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-auto-preset-k-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    notes: On the weak access point
+  u-nolocalrt:
+    config: cyberpunk-2077-imported-rt-ultra-no-local-rt-shadows-uncapped
+    stream: no-stream
+  u-nosunrt:
+    config: cyberpunk-2077-imported-rt-ultra-no-sun-rt-shadows-uncapped
+    stream: no-stream
+  u-fogmed:
+    config: cyberpunk-2077-imported-rt-ultra-fog-medium-uncapped
+    stream: no-stream
+  u-perf:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-performance-uncapped
+    stream: no-stream
+  u-base:
+    config: cyberpunk-2077-imported-rt-ultra-dlss-auto-uncapped
+    stream: no-stream
+
+  # stream-bitrate.sh: the game's run starts on the desktop, then the 5 Pro opens the stream, pings the desktop and
+  # closes the stream; its line per run in ~/legion-perf-setup/results/stream-bitrate.log on the 5 Pro gives
+  # Moonlight's numbers and the ping.
+  br35-2048:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    invalid: [{rep: 0, reason: "the stream did not hold: Moonlight lost 86.2% of its frames (weak access point)"}]
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 86.21, latency_ms: 15, latency_variance_ms: 11,
+         ping_loss_pct: 0, ping_rtt_avg_ms: 2048.3}
+  br15-2051:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-15mbit
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.0, latency_ms: 10, latency_variance_ms: 2,
+         ping_loss_pct: 0, ping_rtt_avg_ms: 12.4}
+  br35-2053:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 5.64, latency_ms: 12, latency_variance_ms: 6,
+         ping_loss_pct: 0.25, ping_rtt_avg_ms: 61.3}
+  br15-2055:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-15mbit
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.82, latency_ms: 32, latency_variance_ms: 15,
+         ping_loss_pct: 0, ping_rtt_avg_ms: 59.8}
+  br35-2100:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: no-stream
+    notes: >-
+      Meant as a 35 Mbit/s stream run, but Moonlight did not start: no Moonlight numbers in stream-bitrate.log, the
+      encoder idle, a run without a stream (README, section 3)
+  br15-2102:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: no-stream
+    notes: >-
+      Meant as a 15 Mbit/s stream run, but Moonlight did not start: no Moonlight numbers in stream-bitrate.log, the
+      encoder idle, a run without a stream (README, section 3)
+  br35-2105:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    invalid: [{rep: 0, reason: "the stream ended 47 s into the benchmark (README, section 3)"}]
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.0, latency_ms: 819, latency_variance_ms: 89,
+         ping_loss_pct: 7.5, ping_rtt_avg_ms: 7002.0, note: 30 ping errors}
+  br15-2107:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-15mbit
+    invalid: [{rep: 0, reason: "the stream nearly died: 1.8 s network latency, 11.5% of pings lost (stream-bitrate.log)"}]
+    notes: The game froze for 5.0 s (README, section 3)
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.0, latency_ms: 1787, latency_variance_ms: 204,
+         ping_loss_pct: 11.5, ping_rtt_avg_ms: 17874.5, note: 20 ping errors}
+  br35-2124:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    notes: The first run on the strong access point again
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.0, latency_ms: 11, latency_variance_ms: 4,
+         ping_loss_pct: 0, ping_rtt_avg_ms: 20.1}
+  br15-2127:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-15mbit
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.0, latency_ms: 13, latency_variance_ms: 3,
+         ping_loss_pct: 0, ping_rtt_avg_ms: 15.9}
+  br35-2129:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.95, latency_ms: 16, latency_variance_ms: 5,
+         ping_loss_pct: 0.25, ping_rtt_avg_ms: 22.6}
+  br35-2131:
+    config: cyberpunk-2077-rt-ultra-dlss-auto-cap60
+    stream: moonlight-5pro-1600p-35mbit
+    stream_reported:
+      - {rep: 0, source: stream-bitrate.log on the 5 Pro, lost_pct: 0.0, latency_ms: 10, latency_variance_ms: 4,
+         ping_loss_pct: 0, ping_rtt_avg_ms: 21.3}
