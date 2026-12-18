@@ -1,12 +1,14 @@
 /* The dashboard's entry point: the pages, the hash that picks one, polling, the day/night switch. Pages in the tab bar
    are #runs, #compare and #aside; a run is #run/<id> and a pass #pass/<id>. A failed request shows its status and
-   message above its page and leaves the rest as it was. */
+   message above its page and leaves the rest as it was. The compute notice on top is loaded with every page and
+   refreshed every 30 s while the dashboard is in view. */
 import {$, $$, clearError, showError} from "./dom.js";
 import {initRuns, loadRuns} from "./runs.js";
 import {initCompare, loadCompare} from "./compare.js";
 import {loadAside} from "./aside.js";
 import {loadRun} from "./run.js";
 import {loadPass} from "./pass.js";
+import {loadCompute} from "./compute.js";
 
 /* page -> how to load it and how often (ms) to refresh it while it is open (0: not refreshed) */
 const PAGES = {
@@ -45,6 +47,7 @@ function show() {
   $$("main section").forEach(s => s.classList.toggle("on", s.id === page));
   window.scrollTo(0, 0);
   load();
+  loadCompute();
 }
 
 $("#tabs").addEventListener("click", e => {
@@ -56,6 +59,7 @@ $("#tabs").addEventListener("keydown", e => {   // arrow keys move between tabs
   if (d) { const k = ks[(i + d + ks.length) % ks.length]; location.hash = k; $(`#tabs [data-k="${k}"]`).focus(); }
 });
 window.addEventListener("hashchange", show);
+setInterval(() => { if (!document.hidden) loadCompute(); }, 30000);
 for (const [k, p] of Object.entries(PAGES)) {
   if (p.every) setInterval(() => { if (page === k && !document.hidden) load(k); }, p.every);
 }

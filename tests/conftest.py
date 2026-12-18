@@ -3,6 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from hardware_readings import readings
+
 from gamekit import client, db, drivers, migrations, paths, steam, vinput
 
 
@@ -16,12 +18,13 @@ class RealDesktopInTest(AssertionError):
 @pytest.fixture(autouse=True)
 def no_real_desktop(monkeypatch):
     """No test plays a pass, launches a game, kills a process, makes an input device, calls the desktop over SSH or
-    opens a stream, whatever path it takes: a test that reaches drivers.play, the real steam.Desktop, vinput.Input,
-    client.Desktop or client.HiddenStream fails instead. Fakes override these methods and are not touched; the
+    opens a stream or runs nvidia-smi for the GPU's processes, whatever path it takes: a test that reaches drivers.play,
+    the real steam.Desktop, vinput.Input, client.Desktop, client.HiddenStream or readings.gpu_processes fails instead. Fakes override these methods and are not touched; the
     driver tests call a driver's own play with a fake desktop."""
     def refuse(*a, **k):
         raise RealDesktopInTest("a test reached the real desktop or client (drivers.play, steam.Desktop, "
-                                "vinput.Input, client.Desktop or client.HiddenStream): pass a fake")
+                                "vinput.Input, client.Desktop, client.HiddenStream or readings.gpu_processes): "
+                                "pass a fake")
     monkeypatch.setattr(steam.Desktop, "launch", refuse)
     monkeypatch.setattr(steam.Desktop, "kill", refuse)
     monkeypatch.setattr(vinput.Input, "__init__", refuse)
@@ -29,6 +32,7 @@ def no_real_desktop(monkeypatch):
     monkeypatch.setattr(client.Desktop, "gamekit", refuse)          # no SSH to the desktop
     monkeypatch.setattr(client.HiddenStream, "start", refuse)       # no Xwayland or Moonlight
     monkeypatch.setattr(client.HiddenStream, "stop", refuse)
+    monkeypatch.setattr(readings, "gpu_processes", refuse)          # the dashboard's notice and run's other load
 
 
 @pytest.fixture

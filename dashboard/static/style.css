@@ -52,7 +52,7 @@ th button.sort:focus-visible,button:focus-visible,select:focus-visible{outline:3
 th[aria-sort="ascending"] button.sort::after{content:" ▴"}th[aria-sort="descending"] button.sort::after{content:" ▾"}
 .pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
 .pill.done{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
-.pill.running{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.pill.good,.pill.running{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
 .pill.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:var(--warn)}
 .pill.muted{background:var(--fill);color:var(--muted)}
@@ -70,6 +70,9 @@ dl.facts{display:grid;grid-template-columns:max-content 1fr;gap:6px 18px;margin:
 dl.facts dt{color:var(--muted)}dl.facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
 dl.facts.cols{grid-template-columns:repeat(auto-fill,minmax(130px,max-content) minmax(70px,1fr));font-size:13px;margin-bottom:12px}
 .chip{display:inline-block;background:var(--fill);border-radius:7px;padding:1px 7px;margin:2px 0;font-size:12px;font-variant-numeric:tabular-nums}
+.chip.compute{background:color-mix(in srgb,var(--warn) 16%,transparent)}
+#compute{display:flex;flex-wrap:wrap;align-items:center;gap:6px 24px;font-size:13px;margin:-8px 0 16px}
+#compute:empty{display:none}
 img.proof{max-width:100%;border-radius:10px}
 .minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:10px 20px}
 figure.mini{margin:0}figure.mini figcaption{font-size:12px;margin-bottom:2px}

@@ -6,7 +6,9 @@
 Only the standard library. It listens on 127.0.0.1 only, answers only requests addressed to a local host name (so a
 web page elsewhere cannot reach it through DNS rebinding), serves only GET, and opens the database read-only for
 every request (db.connect(readonly=True)), so serving it changes nothing. What a page shows is decided in
-gamekit/views.py; this file routes a request there and sends the answer as JSON.
+gamekit/views.py; this file routes a request there and sends the answer as JSON. The compute notice (/api/compute)
+needs no database: it reads desk's and evalkit's state files and runs nvidia-smi once per request (the page asks for
+it when a page opens and every 30 s while it is in view).
 
 Errors are HTTP status codes with {"error": message}: 400 a bad request, 403 not a local host name, 404 nothing there,
 503 the database is missing or behind this code's schema (`gamekit migrate`), 500 a bug (its traceback goes to the
@@ -17,12 +19,15 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from hardware_readings import readings
+
 from . import db, metrics, paths, views
 
 PAGE = paths.CHECKOUT / "dashboard"
 STATIC = PAGE / "static"
 STATIC_TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
                 ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8"}
+GPU_TIMEOUT = 5         # seconds; a page waits no longer for nvidia-smi
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SECURITY_HEADERS = {
     "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
@@ -66,6 +71,11 @@ ROUTES = {
     "/api/set-aside": lambda con, q: {"passes": views.set_aside(con)},
     "/api/pass": lambda con, q: views.pass_detail(con, paths.root(), integer(q, "id")),
 }
+
+
+def read_gpu():
+    """The GPU's memory used and its processes (hardware_readings). Tests replace it: no test runs nvidia-smi."""
+    return readings.gpu_processes(timeout=GPU_TIMEOUT)
 
 
 def static_file(rel: str) -> tuple[bytes, str]:
@@ -116,6 +126,8 @@ class Handler(BaseHTTPRequestHandler):
                 return json.dumps(ROUTES[path](con, q)).encode(), "application/json"
             finally:
                 con.close()
+        if path == "/api/compute":
+            return json.dumps(views.compute_notice(paths.root(), read_gpu)).encode(), "application/json"
         if path == "/api/proof":
             con = connect()
             try:

@@ -263,8 +263,10 @@ exactly two things, both read-only on gamekit's side:
 **The compute notice** is the only place gamekit shows anything about evalkit. A line on top of gamekit's
 dashboard says whether the GPU is free for a game: the hold (`gaming_hold.py`) and the processes using the GPU with
 their memory (`hardware_readings.readings.gpu_processes`, so a llama-server or any other program shows, not only
-evalkit's queue). It is optional: without `[host] evalkit_run_queue` in `site.toml` the hold part is left out and
-only the GPU processes show. It never pauses, stops or queues anything; a run still decides for itself through
+evalkit's queue; compute processes are marked). It is optional: without `[host] evalkit_run_queue` in `site.toml` the
+hold part is left out and only the GPU processes show. A GPU that cannot be read (no `nvidia-smi`, one that hangs past
+5 s) is said in the notice, not an error. The reason the hold is not held is the same text a run refuses with
+(`gaming_hold.why_not_held`). It never pauses, stops or queues anything; a run still decides for itself through
 `GamingNotHeld`.
 
 ## The dashboard
@@ -342,6 +344,10 @@ numbers from a sampler that quietly stopped.
    (invalid and failed passes with their reason) and a pass (frame times, frames over 33.4 and 60 ms, hardware
    samples, readout, proof, metrics at every version). Left: the page has not been looked at in a browser yet
    (none on the desktop for an agent); a run's live progress (the runs page refreshes every 15 s).
-8. The compute notice in the dashboard: who else is using the GPU, and whether `desk --gaming` holds evalkit's queue.
-   Optional and read-only (see "Standalone from evalkit").
+8. The compute notice in the dashboard: who else is using the GPU, and whether `desk --gaming` holds evalkit's queue:
+   made (`views.compute_notice`, `/api/compute`, `dashboard/static/compute.js`; see "Standalone from evalkit"),
+   tested against fake desk and queue files and a fake GPU reading; served on this desktop, where it read the hold
+   and the GPU. It needs no database, refreshes every 30 s while the page is in view, and each refresh runs
+   `nvidia-smi` once, so a dashboard left open during a pass is one more reader beside the sampler. Left: the page has
+   not been looked at in a browser yet.
 9. Later: a gamekit queue that takes the gaming hold itself, with its page in gamekit's dashboard.

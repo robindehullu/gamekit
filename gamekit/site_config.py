@@ -28,6 +28,11 @@ def value(section: str, key: str, root: Path | None = None):
         raise SiteConfigError(f"site.toml has no [{section}] {key}") from e
 
 
+def has(section: str, key: str, root: Path | None = None) -> bool:
+    """Whether site.toml sets [section] key: for the few values that are optional (each says so where it is read)."""
+    return key in load(root).get(section, {})
+
+
 def path(section: str, key: str, root: Path | None = None) -> Path:
     return Path(value(section, key, root)).expanduser()
 

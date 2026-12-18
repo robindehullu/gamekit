@@ -69,3 +69,20 @@ def test_run_refuses_without_the_hold_and_goes_on_with_it(desk, repo, capsys, mo
     assert not played
     assert cli.main(RUN) == 0                                    # held: past the checks, to the runner
     assert len(played) == 1 and "run 7: done" in capsys.readouterr().out
+
+
+def test_why_not_held_is_the_reason_require_gives(desk):
+    desk(True, True)
+    assert gaming_hold.why_not_held() is None
+    desk(True, True, [{"id": 7, "state": "running"}])
+    with pytest.raises(gaming_hold.GamingNotHeld) as refused:
+        gaming_hold.require()
+    assert gaming_hold.why_not_held() == str(refused.value)
+
+
+def test_the_hold_is_configured_by_evalkits_queue_in_site_toml(desk, repo):
+    assert gaming_hold.configured()
+    site = repo / "site.toml"
+    site.write_text("\n".join(x for x in site.read_text().splitlines() if not x.startswith("evalkit_run_queue =")))
+    site_config._read.cache_clear()
+    assert not gaming_hold.configured()

@@ -19,20 +19,33 @@ class GamingNotHeld(RuntimeError):
     """evalkit's queue is not held by `desk on --gaming`: a run would share the GPU with a model."""
 
 
-def require(root: Path | None = None):
-    """GamingNotHeld unless `desk on --gaming` is on and evalkit's queue is held with nothing running."""
+def configured(root: Path | None = None) -> bool:
+    """Whether site.toml names evalkit's queue file ([host] evalkit_run_queue). Only the dashboard's compute notice
+    asks: without it the notice leaves the hold out. A run always needs the hold (require)."""
+    return site_config.has("host", "evalkit_run_queue", root)
+
+
+def why_not_held(root: Path | None = None) -> str | None:
+    """Why `desk on --gaming` does not hold evalkit's queue, None when it holds it with nothing running."""
     state = site_config.path("host", "desk_state_dir", root)
     queue_file = site_config.path("host", "evalkit_run_queue", root)
     if not (state / ON).is_file():
-        raise GamingNotHeld(f"gaming mode is off (no {state / ON}): run `desk on --gaming` first")
+        return f"gaming mode is off (no {state / ON}): run `desk on --gaming` first"
     if not queue_file.is_file():
-        raise GamingNotHeld(f"no evalkit queue at {queue_file}, so nothing shows it is held: check [host] "
-                            "evalkit_run_queue in site.toml")
+        return (f"no evalkit queue at {queue_file}, so nothing shows it is held: check [host] evalkit_run_queue in "
+                "site.toml")
     queue = json.loads(queue_file.read_text())
     if queue.get("paused") is not True:
-        raise GamingNotHeld(f"evalkit's queue is not held ({queue_file}: paused is {queue.get('paused')!r}) although "
-                            f"{state / ON} exists: run `desk on --gaming` again")
+        return (f"evalkit's queue is not held ({queue_file}: paused is {queue.get('paused')!r}) although "
+                f"{state / ON} exists: run `desk on --gaming` again")
     running = [item["id"] for item in queue.get("items", []) if item.get("state") == "running"]
     if running:
-        raise GamingNotHeld(f"evalkit queue item(s) {', '.join(map(str, running))} are running: wait for them, or "
-                            "`desk on --gaming --now`")
+        return f"evalkit queue item(s) {', '.join(map(str, running))} are running: wait for them, or `desk on --gaming --now`"
+    return None
+
+
+def require(root: Path | None = None):
+    """GamingNotHeld unless `desk on --gaming` is on and evalkit's queue is held with nothing running."""
+    why = why_not_held(root)
+    if why is not None:
+        raise GamingNotHeld(why)

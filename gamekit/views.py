@@ -12,14 +12,18 @@ The rules:
     they differ: a stream over a weak access point measures the Wi-Fi (DESIGN.md, "Why the access point is in the
     environment").
   - An invalid pass still shows its numbers on its own page, with its reason.
+  - The compute notice (compute_notice) shows the gaming hold only when site.toml names evalkit's queue, and the
+    processes on the GPU always; a GPU that cannot be read is said, not an error. It decides nothing: a run still
+    checks the hold itself (DESIGN.md, "Standalone from evalkit").
 
-Every function takes a connection from db.connect(readonly=True) and only reads.
+Every function but compute_notice takes a connection from db.connect(readonly=True); all of them only read.
 """
 import json
+import subprocess
 from pathlib import Path
 from statistics import mean
 
-from . import frames, metrics
+from . import frames, gaming_hold, metrics
 
 MEAN_KEYS = ("avg", "median", "low1", "low01", "worst4s", "over20", "over33", "stutter")   # per pass, averaged
 PROOF_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".json": "application/json", ".txt": "text/plain",
@@ -29,6 +33,9 @@ PROOF_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".json": "application/
 # run are the old scripts' timeline, timed by "wall" ("t" there counts from the old sampler's start).
 SAMPLE_KEYS = {"gpu_w": ("power_w", "pw"), "gpu_temp_c": ("temp_c", "temp"), "gpu_util_pct": ("util_pct", "util"),
                "gpu_mhz": ("sm_mhz", "sm"), "vram_mib": ("vram_mib", None), "cpu_pct": ("cpu_pct", "cpu")}
+
+# How hardware_readings says the GPU could not be read: no nvidia-smi, one that hangs, output it cannot parse.
+GPU_UNREADABLE = (OSError, subprocess.TimeoutExpired, ValueError, IndexError)
 
 
 class NotFound(LookupError):
@@ -265,3 +272,20 @@ def proof_file(con, root: Path, pass_id: int) -> tuple[Path, str]:
     if runs_dir not in f.parents or not f.is_file() or kind is None:
         raise NotFound(f"pass {pass_id}: no proof file at {r['proof_path']}")
     return f, kind
+
+
+def compute_notice(root: Path, read_gpu) -> dict:
+    """Whether the GPU is free for a game, for the line on top of every page: {"hold": {"held", "why"} or None when
+    site.toml names no evalkit queue, "gpu": {"vram_used_mib", "processes": [{pid, type, name, mib}], largest first}
+    or {"error"}}. read_gpu returns what hardware_readings.readings.gpu_processes does."""
+    hold = None
+    if gaming_hold.configured(root):
+        why = gaming_hold.why_not_held(root)
+        hold = {"held": why is None, "why": why}
+    try:
+        used, procs = read_gpu()
+    except GPU_UNREADABLE as e:
+        return {"hold": hold, "gpu": {"error": f"{type(e).__name__}: {e}"}}
+    processes = [{"pid": pid, "type": typ, "name": name, "mib": mib} for pid, typ, name, mib in procs]
+    return {"hold": hold, "gpu": {"vram_used_mib": used,
+                                  "processes": sorted(processes, key=lambda p: (-p["mib"], p["pid"]))}}

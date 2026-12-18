@@ -23,8 +23,9 @@ checks in Sunshine's log (all tested against fakes; no real run is in the databa
 on the 5 Pro yet), and `import-history`, which imports the results of the scripts before gamekit from the tables in
 `imports/` (dry-run against the real sources), and `dashboard`, gamekit's own pages (runs, comparisons at one metrics
 version, set-aside passes, one pass's frames and hardware), served read-only on 127.0.0.1 (tested against a temporary
-database; served on the real one, whose file it left unchanged). What does not exist yet: the compute notice on the
-dashboard. See DESIGN.md, "Porting plan" and "Stream runs".
+database; served on the real one, whose file it left unchanged), with a compute notice on top: whether `desk on
+--gaming` holds evalkit's queue and which processes use the GPU. What does not exist yet: a gamekit queue. See
+DESIGN.md, "Porting plan" and "Stream runs".
 
 ## Quick start
 
