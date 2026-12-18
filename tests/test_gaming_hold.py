@@ -57,7 +57,7 @@ def test_require_only_reads(desk, repo):
 
 def test_run_refuses_without_the_hold_and_goes_on_with_it(desk, repo, capsys, monkeypatch):
     played = []
-    monkeypatch.setattr(runner, "run", lambda con, root, sp, suite, stream, passes: played.append(passes) or 7)
+    monkeypatch.setattr(runner, "run", lambda con, root, sp, suite, stream, passes, **kw: played.append(passes) or 7)
     con = migrated(paths.db_path())
     sync.run(con, repo, log=lambda *a: None)
     desk(False, False)

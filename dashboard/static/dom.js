@@ -11,7 +11,7 @@ export const passLink = (id, text = `pass ${Number(id)}`) => `<a href="#pass/${N
 export const details = (summary, body) => `<details class="more"><summary>${summary}</summary>${body}</details>`;
 export const pre = obj => `<pre>${esc(JSON.stringify(obj, null, 1))}</pre>`;
 
-const STATUS = {done: "done", ok: "done", running: "running", error: "bad", stopped: "muted", invalid: "warn"};
+const STATUS = {done: "done", ok: "done", running: "running", error: "bad", failed: "bad", stopped: "muted", invalid: "warn"};
 /** a status as a pill, always with its text */
 export const pill = (text, tip = "") => `<span class="pill ${STATUS[text] ?? "muted"}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(text)}</span>`;
 

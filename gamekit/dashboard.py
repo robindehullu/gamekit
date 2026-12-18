@@ -8,7 +8,8 @@ web page elsewhere cannot reach it through DNS rebinding), serves only GET, and 
 every request (db.connect(readonly=True)), so serving it changes nothing. What a page shows is decided in
 gamekit/views.py; this file routes a request there and sends the answer as JSON. The compute notice (/api/compute)
 needs no database: it reads desk's and evalkit's state files and runs nvidia-smi once per request (the page asks for
-it when a page opens and every 30 s while it is in view).
+it when a page opens and every 30 s while it is in view). The queue (/api/queue) needs no database either: it reads
+gamekit's queue file (views.queue); the page only shows it, items are added with `gamekit queue add`.
 
 Errors are HTTP status codes with {"error": message}: 400 a bad request, 403 not a local host name, 404 nothing there,
 503 the database is missing or behind this code's schema (`gamekit migrate`), 500 a bug (its traceback goes to the
@@ -128,6 +129,8 @@ class Handler(BaseHTTPRequestHandler):
                 con.close()
         if path == "/api/compute":
             return json.dumps(views.compute_notice(paths.root(), read_gpu)).encode(), "application/json"
+        if path == "/api/queue":
+            return json.dumps(views.queue(paths.root())).encode(), "application/json"
         if path == "/api/proof":
             con = connect()
             try:

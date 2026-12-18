@@ -16,14 +16,18 @@ The rules:
     processes on the GPU always; a GPU that cannot be read is said, not an error. It decides nothing: a run still
     checks the hold itself (DESIGN.md, "Standalone from evalkit").
 
-Every function but compute_notice takes a connection from db.connect(readonly=True); all of them only read.
+  - The queue page (queue) shows gamekit's queue file as it is, with whether a worker holds its lock now: a worker
+    record or a running item without a worker means the worker died without cleaning up, and the page says so. It
+    only shows; items are added and removed with `gamekit queue` (DESIGN.md, "The queue").
+
+Every function but compute_notice and queue takes a connection from db.connect(readonly=True); all of them only read.
 """
 import json
 import subprocess
 from pathlib import Path
 from statistics import mean
 
-from . import frames, gaming_hold, metrics
+from . import frames, gaming_hold, metrics, runqueue
 
 MEAN_KEYS = ("avg", "median", "low1", "low01", "worst4s", "over20", "over33", "stutter")   # per pass, averaged
 PROOF_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".json": "application/json", ".txt": "text/plain",
@@ -289,3 +293,17 @@ def compute_notice(root: Path, read_gpu) -> dict:
     processes = [{"pid": pid, "type": typ, "name": name, "mib": mib} for pid, typ, name, mib in procs]
     return {"hold": hold, "gpu": {"vram_used_mib": used,
                                   "processes": sorted(processes, key=lambda p: (-p["mib"], p["pid"]))}}
+
+
+def queue(root: Path) -> dict:
+    """gamekit's queue for its page: {"working": a worker holds the lock now, "worker": its record or None, "stale":
+    a record or a running item is left without a worker, "items": [...], oldest first}. Reads only."""
+    q = runqueue.read(root)
+    working = runqueue.working(root)
+    running = [x["id"] for x in q["items"] if x["state"] == "running"]
+    stale = None
+    if not working and (q["worker"] is not None or running):
+        stale = ("the last worker ended without cleaning up"
+                 + (f": item(s) {', '.join(map(str, running))} still say running" if running else "")
+                 + "; check its log in data/logs/ and the gaming hold")
+    return {"working": working, "worker": q["worker"], "stale": stale, "items": q["items"]}

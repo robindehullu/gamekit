@@ -24,8 +24,10 @@ on the 5 Pro yet), and `import-history`, which imports the results of the script
 `imports/` (dry-run against the real sources), and `dashboard`, gamekit's own pages (runs, comparisons at one metrics
 version, set-aside passes, one pass's frames and hardware), served read-only on 127.0.0.1 (tested against a temporary
 database; served on the real one, whose file it left unchanged), with a compute notice on top: whether `desk on
---gaming` holds evalkit's queue and which processes use the GPU. What does not exist yet: a gamekit queue. See
-DESIGN.md, "Porting plan" and "Stream runs".
+--gaming` holds evalkit's queue and which processes use the GPU, and gamekit's queue: `gamekit queue add` queues runs
+without a stream, `gamekit queue work` takes the gaming hold through `desk` (waiting for evalkit's running suite),
+plays them one by one and gives the hold back, with a read-only Queue page in the dashboard (tested against a fake
+desk; not yet run for real). See DESIGN.md, "Porting plan", "Stream runs" and "The queue".
 
 ## Quick start
 
@@ -46,6 +48,10 @@ uv sync                                   # once; needs ~/bench/hardware-reading
 # a stream run starts on the client, in a terminal of its desktop session (gamekit checked out there too):
 #   .venv/bin/gamekit client run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit
 .venv/bin/gamekit client request legion-5pro          # what the client's run asks of it now; reads only
+.venv/bin/gamekit queue add -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60
+                                          # queue a run without a stream (checked now); `queue list`, `queue remove ID`
+.venv/bin/gamekit queue work              # `desk on --gaming` (waits for evalkit's running suite), play every waiting
+                                          # item, `desk off --gaming` if it took the hold, exit
 .venv/bin/gamekit recompute [--dry-run]   # add the metric rows a new metrics version is missing, from the stored frames
 .venv/bin/gamekit import-history --dry-run  # what importing the old results (imports/<source>.yaml) would write; reads only
 .venv/bin/gamekit import-history [source]  # import them, once: a second import skips what is there

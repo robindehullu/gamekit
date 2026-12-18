@@ -5,7 +5,7 @@ import pytest
 
 from hardware_readings import readings
 
-from gamekit import client, db, drivers, migrations, paths, steam, vinput
+from gamekit import client, db, desk, drivers, migrations, paths, runqueue, steam, vinput
 
 
 REAL_PLAY = drivers.play      # for the one test that checks an unknown driver is refused
@@ -19,7 +19,8 @@ class RealDesktopInTest(AssertionError):
 def no_real_desktop(monkeypatch):
     """No test plays a pass, launches a game, kills a process, makes an input device, calls the desktop over SSH or
     opens a stream or runs nvidia-smi for the GPU's processes, whatever path it takes: a test that reaches drivers.play,
-    the real steam.Desktop, vinput.Input, client.Desktop, client.HiddenStream or readings.gpu_processes fails instead. Fakes override these methods and are not touched; the
+    the real steam.Desktop, vinput.Input, client.Desktop, client.HiddenStream, readings.gpu_processes, desk.Desk (the
+    `desk` command) or runqueue.Runs (a queue item's `gamekit run`) fails instead. Fakes override these methods and are not touched; the
     driver tests call a driver's own play with a fake desktop."""
     def refuse(*a, **k):
         raise RealDesktopInTest("a test reached the real desktop or client (drivers.play, steam.Desktop, "
@@ -33,6 +34,8 @@ def no_real_desktop(monkeypatch):
     monkeypatch.setattr(client.HiddenStream, "start", refuse)       # no Xwayland or Moonlight
     monkeypatch.setattr(client.HiddenStream, "stop", refuse)
     monkeypatch.setattr(readings, "gpu_processes", refuse)          # the dashboard's notice and run's other load
+    monkeypatch.setattr(desk.Desk, "call", refuse)                  # never `desk on/off --gaming`
+    monkeypatch.setattr(runqueue.Runs, "play", refuse)              # never a real `gamekit run` from the queue
 
 
 @pytest.fixture
@@ -43,7 +46,7 @@ def repo(tmp_path, monkeypatch):
         if (paths.CHECKOUT / d).exists():
             shutil.copytree(paths.CHECKOUT / d, tmp_path / d)
     site = (paths.CHECKOUT / "site.toml").read_text()
-    for key in ("desk_state_dir", "evalkit_run_queue"):   # never this machine's gaming state
+    for key in ("desk_state_dir", "evalkit_run_queue", "desk"):   # never this machine's gaming state
         line = next(x for x in site.splitlines() if x.startswith(f"{key} ="))
         site = site.replace(line, f'{key} = "{tmp_path / "desk" / key}"')
     for key in ("steam_library", "steam_console_log", "desktop_env", "horizon_zero_dawn", "cyberpunk_2077",

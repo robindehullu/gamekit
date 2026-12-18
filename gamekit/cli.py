@@ -7,8 +7,8 @@ import sys
 import time
 from pathlib import Path
 
-from . import (client, code_state, dashboard, db, drivers, environment, frames, gaming_hold, history, metrics,
-               migrations, paths, recompute, runner, site_config, specs, steam, stream, sync)
+from . import (client, code_state, dashboard, db, desk, drivers, environment, frames, gaming_hold, history, metrics,
+               migrations, paths, recompute, runner, runqueue, site_config, specs, steam, stream, sync)
 from .collectors import mangohud, moonlight
 
 
@@ -95,6 +95,12 @@ def dry_run_checks(a, sp):
         print(f"  gaming hold: refuses: {e}")
     else:
         print("  gaming hold: ok")
+    if a.queue_item is None and runqueue.working(root):
+        print("  queue: refuses: `gamekit queue work` is working; `gamekit queue add` queues this run")
+    elif runner.run_busy(root):
+        print("  other run: refuses: another `gamekit run` is playing")
+    else:
+        print("  other run: none")
     code = code_state.code_state()
     if code["dirty"]:
         print(f"  code: uncommitted changes ({code['diff_sha'][:12]}); the run records commit {code['commit']} + them")
@@ -114,6 +120,9 @@ def cmd_run(a):
     if a.dry_run:
         dry_run_checks(a, sp)
         return 0
+    if a.queue_item is None:
+        runqueue.require_not_working(paths.root())
+    runner.require_no_run(paths.root())
     con = db.connect(paths.db_path())
     if a.sync:
         sync.run(con, paths.root())
@@ -124,7 +133,10 @@ def cmd_run(a):
     if a.detach:
         con.close()
         return detach(a, sp)
-    run_id = runner.run(con, paths.root(), sp, a.suite, a.stream, passes)
+    on_start = None
+    if a.queue_item is not None:
+        on_start = lambda run_id: runqueue.set_run_id(paths.root(), a.queue_item, run_id)   # noqa: E731
+    run_id = runner.run(con, paths.root(), sp, a.suite, a.stream, passes, on_start=on_start)
     print(f"run {run_id}: done")
     return 0
 
@@ -149,6 +161,40 @@ def detach(a, sp):
         (stream.Mailbox(root, who).dir / "detached.pid").write_text(str(child.pid))
     print(json.dumps({"client": who, "log": log.relative_to(root).as_posix(), "pid": child.pid}))
     return 0
+
+
+def cmd_queue_add(a):
+    item = runqueue.add(paths.root(), specs.load(), a.suite, a.config, a.stream, a.notes)
+    print(f"queue item {item['id']}: {item['suite']} x {', '.join(item['configs'])} x {item['stream']}, waiting")
+    return 0
+
+
+def cmd_queue_list(a):
+    root = paths.root()
+    q = runqueue.read(root)
+    w = q["worker"]
+    if runqueue.working(root) and w:
+        print(f"worker: pid {w['pid']} since {w['started']}, hold: {w['hold']}"
+              + (f", waiting for {w['waiting_for']}" if w.get("waiting_for") else ""))
+    else:
+        print("worker: not working (`gamekit queue work` plays the waiting items)")
+    for x in q["items"]:
+        run = f" run {x['run_id']}" if x["run_id"] is not None else ""
+        print(f"  {x['id']:>4} {x['state']:8} {x['suite']} x {', '.join(x['configs'])} x {x['stream']}{run}"
+              + (f"  ({x['notes']})" if x["notes"] else ""))
+    if not q["items"]:
+        print("  (empty)")
+    return 0
+
+
+def cmd_queue_remove(a):
+    runqueue.remove(paths.root(), a.id)
+    print(f"queue item {a.id}: removed")
+    return 0
+
+
+def cmd_queue_work(a):
+    return runqueue.work(paths.root())
 
 
 def cmd_client_run(a):
@@ -282,7 +328,23 @@ def main(argv=None):
     r.add_argument("--dry-run", action="store_true", help="show the passes and the checks; change nothing")
     r.add_argument("--detach", action="store_true", help="check, then run in the background with the output in "
                                                          "data/detached/ (how `gamekit client run` starts a run)")
+    r.add_argument("--queue-item", type=int, help=argparse.SUPPRESS)    # set by `gamekit queue work` only
     r.set_defaults(f=cmd_run)
+    qu = sub.add_parser("queue", help="runs without a stream waiting for the GPU; `queue work` takes the gaming hold, "
+                                      "plays them and releases it")
+    qsub = qu.add_subparsers(dest="queue_cmd", required=True)
+    qa = qsub.add_parser("add", help="queue a run (checked now: names, and a stream profile without a client)")
+    qa.add_argument("-s", "--suite", required=True)
+    qa.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
+    qa.add_argument("-t", "--stream", default="no-stream", help="a stream profile without a client (default: no-stream)")
+    qa.add_argument("--notes")
+    qa.set_defaults(f=cmd_queue_add)
+    qsub.add_parser("list", help="the items and the worker; reads only").set_defaults(f=cmd_queue_list)
+    qr = qsub.add_parser("remove", help="take a waiting item out of the queue")
+    qr.add_argument("id", type=int)
+    qr.set_defaults(f=cmd_queue_remove)
+    qsub.add_parser("work", help="take the gaming hold (`desk on --gaming`, waiting for evalkit's running suite), play "
+                                 "every waiting item, release the hold if it took it, exit").set_defaults(f=cmd_queue_work)
     cl = sub.add_parser("client", help="stream runs: run on a client, and the desktop's side of its mailbox")
     csub = cl.add_subparsers(dest="client_cmd", required=True)
     cr = csub.add_parser("run", help="on a stream client: start a stream run on the desktop and serve its stream")
@@ -332,7 +394,8 @@ def main(argv=None):
             history.ImportTableError, history.SourceMismatch,
             steam.GameAlreadyRunning, steam.GameDidNotClose, stream.StreamDidNotOpen, stream.ClientBusy,
             stream.NoRequest, client.DesktopUnreachable, client.DesktopRefused, client.MoonlightFailed,
-            client.MoonlightRunning, client.NotAStream) as e:
+            client.MoonlightRunning, client.NotAStream, runner.RunBusy, runqueue.QueueError, runqueue.QueueWorking,
+            desk.HoldNotTaken) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

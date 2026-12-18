@@ -24,7 +24,11 @@ the cool-down the run asks the client to open the stream and waits for the sessi
 plays, and the run asks the client to close it; the pass stores the stream's account in stream_json, and a stream
 that did not hold makes it invalid. A stream that does not open is the pass's error and ends the run, like a driver
 failure. One stream run per client at a time (stream.ClientBusy, checked before the run row is written).
+
+One run at a time on the desktop, from the queue or not: a run holds RUN_LOCK from its checks to its end (RunBusy).
 """
+import contextlib
+import fcntl
 import json
 import subprocess
 import time
@@ -41,6 +45,43 @@ COOL_MAX_SECONDS = 45       # it waits no longer: the temperature at the start i
 COOL_POLL_SECONDS = 3
 
 PASS_FAILURES = (drivers.PassFailed, steam.GameAlreadyRunning, steam.GameDidNotClose, StreamDidNotOpen)
+RUN_LOCK = Path("data") / "run.lock"
+
+
+class RunBusy(RuntimeError):
+    """Another run is playing on this desktop: two runs would share the GPU and the screen."""
+
+
+@contextlib.contextmanager
+def one_run(root: Path):
+    """Hold RUN_LOCK while the block runs; RunBusy when another run holds it. The lock goes with the process."""
+    path = root / RUN_LOCK
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RunBusy("another `gamekit run` is playing on this desktop; wait for it to end") from None
+        yield
+
+
+def run_busy(root: Path) -> bool:
+    """Whether a run holds RUN_LOCK now. Reads only: no lock file means no run ever started here."""
+    try:
+        f = open(root / RUN_LOCK)
+    except FileNotFoundError:
+        return False
+    with f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+def require_no_run(root: Path) -> None:
+    if run_busy(root):
+        raise RunBusy("another `gamekit run` is playing on this desktop; wait for it to end")
 
 
 class Machine:
@@ -96,10 +137,16 @@ def cool_down(machine) -> dict:
 
 
 def run(con, root: Path, sp: dict, suite: str, stream: str, passes: list[dict], machine=None, play=None,
-        log=print) -> int:
+        log=print, on_start=None) -> int:
     """Play `passes` (specs.plan of the same suite and stream) and write them; the run's id. The caller has checked
     the specs, the sync and the gaming hold. A pass failure, a lost hold or a bug ends the run with status 'error' and
-    is raised; Ctrl-C ends it 'stopped'."""
+    is raised; Ctrl-C ends it 'stopped'. on_start(run_id) is called once the run row exists (the queue records it).
+    RunBusy when another run plays."""
+    with one_run(root):
+        return _run(con, root, sp, suite, stream, passes, machine, play, log, on_start)
+
+
+def _run(con, root, sp, suite, stream, passes, machine, play, log, on_start) -> int:
     machine = machine or Machine()
     play = play or drivers.play
     profile = sp["stream"][stream]
@@ -117,6 +164,8 @@ def run(con, root: Path, sp: dict, suite: str, stream: str, passes: list[dict], 
         (suite, sp["suite"][suite].version, stream, sp["stream"][stream].version, env_id, code["commit"],
          code["dirty"], code["diff_sha"], db.now())).lastrowid
     con.commit()
+    if on_start is not None:
+        on_start(run_id)
     link = Link(root, run_id, profile, machine, log) if profile.data["client"] is not None else None
     log(f"run {run_id}: {len(passes)} passes; files in data/runs/{run_id}/"
         + (f"; a stream per pass on {link.client}" if link else ""))

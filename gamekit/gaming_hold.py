@@ -1,5 +1,5 @@
-"""Whether `desk on --gaming` holds evalkit's queue, so a game run has the GPU (DESIGN.md). It only reads: gamekit
-never takes or releases the hold.
+"""Whether `desk on --gaming` holds evalkit's queue, so a game run has the GPU (DESIGN.md). It only reads: a run never
+takes or releases the hold; only `gamekit queue work` does, by calling desk (gamekit/desk.py).
 
 `desk` (~/.local/bin/desk) keeps its state in a folder, [host] desk_state_dir in site.toml. `desk on --gaming` writes
 `on` there as its last step, once the queue is held, the running suite has finished, llama-swap's model is unloaded

@@ -1,11 +1,12 @@
 /* The dashboard's entry point: the pages, the hash that picks one, polling, the day/night switch. Pages in the tab bar
-   are #runs, #compare and #aside; a run is #run/<id> and a pass #pass/<id>. A failed request shows its status and
+   are #runs, #compare, #aside and #queue; a run is #run/<id> and a pass #pass/<id>. A failed request shows its status and
    message above its page and leaves the rest as it was. The compute notice on top is loaded with every page and
    refreshed every 30 s while the dashboard is in view. */
 import {$, $$, clearError, showError} from "./dom.js";
 import {initRuns, loadRuns} from "./runs.js";
 import {initCompare, loadCompare} from "./compare.js";
 import {loadAside} from "./aside.js";
+import {loadQueue} from "./queue.js";
 import {loadRun} from "./run.js";
 import {loadPass} from "./pass.js";
 import {loadCompute} from "./compute.js";
@@ -15,6 +16,7 @@ const PAGES = {
   runs: {load: loadRuns, every: 15000},
   compare: {load: loadCompare, every: 0},
   aside: {load: loadAside, every: 60000},
+  queue: {load: loadQueue, every: 15000},
   run: {load: loadRun, every: 0},
   pass: {load: loadPass, every: 0},
 };

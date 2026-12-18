@@ -159,11 +159,10 @@ alias for the desktop; a MacBook or the Y530 will too), and today's scripts alre
 the desktop also has a key for the 5 Pro (`legion-5pro.local`), used to read its scripts; gamekit does not depend
 on it. The database stays on the desktop; a client only plays the stream and hands back its log.
 
-**How a run gets the GPU: `desk --gaming`, no gamekit queue yet.** evalkit's queue has priority. `gamekit run`
-checks that `desk on --gaming` holds that queue (models unloaded) and refuses to start otherwise; it never takes or
-releases the hold itself. A queue of game runs, one that takes the hold, waits for evalkit's running suite and
-releases the hold when done, comes later. It stays out of evalkit's worker, so the two repos are not tied to each
-other's releases. The check (`gamekit/gaming_hold.py`) reads two files and writes none: `desk`'s `on` marker
+**How a run gets the GPU: `desk --gaming`.** `gamekit run` checks that `desk on --gaming` holds evalkit's queue
+(models unloaded) and refuses to start otherwise; it never takes or releases the hold itself. gamekit's queue (see
+"The queue") is the one part that takes it, by calling `desk`, never evalkit's worker or its queue file, so the two
+repos are not tied to each other's releases. The check (`gamekit/gaming_hold.py`) reads two files and writes none: `desk`'s `on` marker
 (`[host] desk_state_dir`, written as the last step of `desk on --gaming`, after the queue is held, the suite has ended
 and the models are unloaded) and evalkit's queue file (`[host] evalkit_run_queue`: `paused` true, no item
 `running`). Either missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through
@@ -220,6 +219,38 @@ connect to display :9"), and only stops what it started. `gamekit client run` ru
 `stream-bitrate.sh` becomes stream profiles that differ in bitrate, one run each; `hzd-rerun.sh` and
 `acm-stream.sh` (wait for a quiet desktop, note other work) are what `run` does per pass already.
 
+## The queue
+
+`gamekit queue add -s SUITE -c CONFIG ...` queues a run; `gamekit queue work` takes the gaming hold, plays every
+waiting item in order and releases the hold (`gamekit/runqueue.py`, `gamekit/desk.py`). The queue is
+`data/queue.json`, edited under a lock, like evalkit's.
+
+- **It takes the hold through `desk`, and only gives back what it took.** `work` runs `desk on --gaming` ([host] desk),
+  which waits for evalkit's running suite to finish (never `--now`: evalkit keeps its running item), unloads the
+  models and starts Steam. It runs desk without a terminal, so when the desktop session is down and desk needs sudo,
+  desk fails and the queue says so; it never types a password. A hold that was there before `work` started (someone
+  ran `desk on --gaming` by hand) is left held. A hold it took, it releases with `desk off --gaming` when it is done,
+  also after a failed item or Ctrl-C; but not while Steam's console log lists a game as running, since `desk off`
+  closes Steam and a game that is not in a menu is never closed. Then the hold stays and `work` says why.
+- **It runs until the queue is empty, then exits.** No worker stays up to take the GPU from evalkit whenever someone
+  adds an item: `work` is started on purpose (in tmux, say), and the hold lasts as long as its items.
+- **Each item is its own `gamekit run`**, with `--sync` (a spec edited while the item waited is synced first) and its
+  output in `data/logs/queue-item-<id>.log`. The run records its id in the item as soon as its run row exists. An
+  item whose run fails ends the work and the rest wait, as a failed pass ends a run: a driver that lost the screen
+  must not be followed by the next launch.
+- **One run at a time.** A run holds `data/run.lock` from its checks to its end (`runner.RunBusy`), from the queue or
+  not, so two runs never share the GPU or the screen. While `work` holds `data/queue-worker.lock`, a `gamekit run`
+  started by hand refuses (`runqueue.QueueWorking`); a run that was already playing when `work` started is waited
+  for.
+- **No stream runs.** A stream run is driven by its client, in the client's desktop session (see "Stream runs"), so
+  it starts there with `gamekit client run`; `queue add` refuses a stream profile with a client.
+- **Its page is read-only.** The dashboard's Queue page shows the items, the worker and its hold, and says when a
+  worker ended without cleaning up (killed: a record left, an item still running). Items are added and removed only
+  with `gamekit queue`, so the dashboard stays GET-only.
+
+The queue is not results: an item is removed (`queue remove`) only while waiting, and items that ran stay with their
+run's id. The run, its passes and metrics are in the database, append-only as ever.
+
 ## Imported results
 
 The results of the scripts before gamekit (`hzd-bench.py`, `cp-bench.py`, `cp2077-stream-run.py`) are imported once
@@ -258,7 +289,8 @@ exactly two things, both read-only on gamekit's side:
 
 - the `hardware-readings` package (below), a library of its own that neither repo owns;
 - the state of the desktop's compute: `desk`'s `on` marker and evalkit's queue file, read by
-  `gamekit/gaming_hold.py` (see "How a run gets the GPU").
+  `gamekit/gaming_hold.py` (see "How a run gets the GPU"). gamekit changes it only by calling `desk` from
+  `gamekit queue work` (see "The queue"), never by writing evalkit's files.
 
 **The compute notice** is the only place gamekit shows anything about evalkit. A line on top of gamekit's
 dashboard says whether the GPU is free for a game: the hold (`gaming_hold.py`) and the processes using the GPU with
@@ -277,7 +309,7 @@ that is not local is refused) and `dashboard/` (`index.html`, one module per pag
 the database read-only, so serving it changes nothing. Pages: runs (each run's suite, config, stream profile,
 environment and code state), comparisons (a metric per config and stream profile, by scenario version and metrics
 version), one pass (its frame times over time, frames over 33 and 60 ms, hardware samples, readout results), and
-later the queue. The rules for which rows a page shows live in one module (`gamekit/views.py`), not in the
+the queue (read-only, see "The queue"). The rules for which rows a page shows live in one module (`gamekit/views.py`), not in the
 server, as in evalkit. A comparison never mixes metrics versions, and says so when its stream runs come from
 different access points.
 
@@ -350,4 +382,9 @@ numbers from a sampler that quietly stopped.
    and the GPU. It needs no database, refreshes every 30 s while the page is in view, and each refresh runs
    `nvidia-smi` once, so a dashboard left open during a pass is one more reader beside the sampler. Left: the page has
    not been looked at in a browser yet.
-9. Later: a gamekit queue that takes the gaming hold itself, with its page in gamekit's dashboard.
+9. gamekit's queue, which takes the gaming hold itself, with its page in gamekit's dashboard: made
+   (`gamekit/runqueue.py`, `gamekit/desk.py`, `gamekit queue add|list|remove|work`, `views.queue`, `/api/queue`,
+   `dashboard/static/queue.js`; see "The queue"), tested against a fake desk, a fake Steam log and fake runs; the
+   dashboard served `/api/queue` on this desktop. Runs without a stream only; one run at a time (`data/run.lock`).
+   Left: the first real `gamekit queue work` (it calls the real `desk`), and the page has not been looked at in a
+   browser yet.

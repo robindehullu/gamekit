@@ -12,6 +12,7 @@ wifi_interface = "wifi0"                # its associated BSSID is captured per r
 cpu_chip = "coretemp"                   # the hwmon chip of the CPU package temperature, for the sampler
 desk_state_dir = "~/.cache/game-mode"   # `desk` (~/.local/bin/desk) writes `on` here when `desk on --gaming` is done
 evalkit_run_queue = "~/bench/evalkit/data/run-queue.json"   # evalkit's queue; `paused` while desk holds it
+desk = "~/.local/bin/desk"              # `gamekit queue work` calls it to take and release the gaming hold
 desktop_env = "~/bench/bin/desk-env.sh"  # exports the desktop session's DISPLAY and XAUTHORITY, for screenshots
 
 [dashboard]
