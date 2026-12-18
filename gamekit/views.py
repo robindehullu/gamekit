@@ -4,15 +4,19 @@
 The rules:
   - A comparison is at one metrics version, never two: the page picks one (default: this code's, metrics.VERSION,
     when it has rows, otherwise the version with the most rows) and every number in it is at that version.
-  - A comparison has one table per scenario version, one row per config version x stream profile version. Its
+  - A comparison has one table per scenario version, one row per machine x config version x stream profile version:
+    runs from two machines are never averaged together. Its
     numbers are means over the measured passes: played (status 'ok'), not a warm-up, not invalid, with a metric row
     at the version. Invalid passes, passes that failed and passes without a metric row are counted beside, never in
     the means; the invalid ones are listed with their reasons.
   - A table says which access points its stream runs were on (the environment's wifi_bssid), so a page can say when
     they differ: a stream over a weak access point measures the Wi-Fi (DESIGN.md, "Why the access point is in the
     environment").
+  - A table says which platform profiles its rows ran under (the environment's platform_profile, a laptop's
+    balanced or performance), so a page can say when they differ.
   - An invalid pass still shows its numbers on its own page, with its reason.
-  - The compute notice (compute_notice) shows the gaming hold only when site.toml names evalkit's queue, and the
+  - The compute notice (compute_notice) shows the gaming hold only on a machine that has one ([machine] hold =
+    "desk"), and the
     processes on the GPU always; a GPU that cannot be read is said, not an error. It decides nothing: a run still
     checks the hold itself (DESIGN.md, "Standalone from evalkit").
 
@@ -62,12 +66,15 @@ def _current(con) -> dict:
 
 
 def environment_summary(snapshot: dict | None) -> dict:
-    """What the runs page shows of an environment: the driver, Proton per game and the access point."""
+    """What the runs page shows of an environment: the driver, Proton per game, the access point and the platform
+    profile."""
     if snapshot is None:
-        return {"driver": None, "proton": {}, "access_point": None}
-    return {"driver": (snapshot.get("gpu") or {}).get("driver"),
+        return {"driver": None, "proton": {}, "access_point": None, "platform_profile": None}
+    gpu = snapshot.get("gpu")
+    gpu = gpu[0] if isinstance(gpu, list) and gpu else gpu      # a run's snapshot lists the GPUs; an import has one
+    return {"driver": (gpu or {}).get("driver"),
             "proton": {g: v.get("proton") for g, v in (snapshot.get("games") or {}).items()},
-            "access_point": snapshot.get("wifi_bssid")}
+            "access_point": snapshot.get("wifi_bssid"), "platform_profile": snapshot.get("platform_profile")}
 
 
 # ---------- metrics versions ----------
@@ -147,39 +154,43 @@ def comparison(con, metrics_version: str) -> dict:
     groups: dict[tuple, list] = {}
     for p in con.execute(
             "SELECT p.id, p.run_id, p.scenario, p.scenario_version, p.config, p.config_version, p.status,"
-            " p.invalid_reason, r.stream, r.stream_version, r.provenance, e.snapshot_json, m.values_json"
+            " p.invalid_reason, r.stream, r.stream_version, r.provenance, r.machine, e.snapshot_json, m.values_json"
             " FROM pass p JOIN run r ON r.id = p.run_id LEFT JOIN environment e ON e.id = r.environment_id"
             " LEFT JOIN metric m ON m.pass_id = p.id AND m.metrics_version = ?"
             " WHERE p.warmup = 0 ORDER BY p.id", (metrics_version,)):
-        key = (p["scenario"], p["scenario_version"], p["config"], p["config_version"], p["stream"], p["stream_version"])
+        key = (p["scenario"], p["scenario_version"], p["machine"], p["config"], p["config_version"], p["stream"],
+               p["stream_version"])
         groups.setdefault(key, []).append(p)
 
     tables: dict[tuple, dict] = {}
-    for (scenario, scenario_version, config, config_version, stream, stream_version), ps in groups.items():
+    for (scenario, scenario_version, machine, config, config_version, stream, stream_version), ps in groups.items():
         t = tables.setdefault((scenario, scenario_version), {
             "scenario": scenario, "scenario_version": scenario_version,
             "current": current.get(("scenario", scenario)) == scenario_version, "rows": []})
-        t["rows"].append(_comparison_row(ps, config, config_version, stream, stream_version,
+        t["rows"].append(_comparison_row(ps, machine, config, config_version, stream, stream_version,
                                          clients.get((stream, stream_version)), current))
     for t in tables.values():
         stream_rows = [r for r in t["rows"] if r["client"] is not None]
         t["stream_access_points"] = sorted({a for r in stream_rows for a in r["access_points"] if a is not None})
         t["stream_access_point_unknown"] = sum(None in r["access_points"] for r in stream_rows)
+        t["platform_profiles"] = sorted({x for r in t["rows"] for x in r["platform_profiles"]})
         for r in t["rows"]:
             r["access_points"] = sorted(a for a in r["access_points"] if a is not None) + \
                 ([None] if None in r["access_points"] else [])
-        t["rows"].sort(key=lambda r: (r["n"] == 0, -(r["mean"]["avg"] or 0) if r["n"] else 0, r["config"]))
+        t["rows"].sort(key=lambda r: (r["n"] == 0, -(r["mean"]["avg"] or 0) if r["n"] else 0, r["config"],
+                                      r["machine"] or ""))
     return {"metrics_version": metrics_version,
             "tables": sorted(tables.values(), key=lambda t: (t["scenario"], not t["current"], t["scenario_version"]))}
 
 
-def _comparison_row(ps, config, config_version, stream, stream_version, client, current) -> dict:
+def _comparison_row(ps, machine, config, config_version, stream, stream_version, client, current) -> dict:
     measured = [p for p in ps if p["status"] == "ok" and p["invalid_reason"] is None and p["values_json"] is not None]
     values = [json.loads(p["values_json"]) for p in measured]
     invalid = [{"pass": p["id"], "run": p["run_id"], "reason": p["invalid_reason"]}
                for p in ps if p["status"] == "ok" and p["invalid_reason"] is not None]
+    envs = [environment_summary(_json(p["snapshot_json"])) for p in ps]
     return {
-        "config": config, "config_version": config_version,
+        "machine": machine, "config": config, "config_version": config_version,
         "config_current": current.get(("config", config)) == config_version,
         "stream": stream, "stream_version": stream_version, "client": client,
         "imported": any((p["provenance"] or "").startswith("imported:") for p in ps),
@@ -190,7 +201,8 @@ def _comparison_row(ps, config, config_version, stream, stream_version, client, 
         "invalid": invalid, "errors": sum(p["status"] == "error" for p in ps),
         "no_metric": sum(p["status"] == "ok" and p["invalid_reason"] is None and p["values_json"] is None
                          for p in ps),
-        "access_points": {environment_summary(_json(p["snapshot_json"]))["access_point"] for p in ps},
+        "access_points": {e["access_point"] for e in envs},
+        "platform_profiles": sorted({e["platform_profile"] for e in envs if e["platform_profile"] is not None}),
     }
 
 

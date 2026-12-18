@@ -30,10 +30,10 @@ class FakeHorizon:
     LOAD, ROUTE = 14.0, 178.0
 
     def __init__(self, scenario, settings: Path, env_file: Path, wrapper=True, main_screen=True, vram_drops=True,
-                 results=True, dies=False, stuck=False):
+                 results=True, dies=False, stuck=False, size=(2560, 1600)):
         self.sc, self.settings, self.env_file = scenario, settings, env_file
         self.wrapper, self.main_screen, self.vram_drops, self.results = wrapper, main_screen, vram_drops, results
-        self.dies, self.stuck = dies, stuck
+        self.dies, self.stuck, self.size = dies, stuck, size
         self.now, self.log, self.state = 1000.0, "", None
         self.launched, self.killed, self.inputs = [], [], []
         self.settings_at_launch = self.env_at_launch = None
@@ -116,8 +116,8 @@ class FakeHorizon:
 
     def _image(self, name):
         if name not in self.images:
-            im = Image.new("RGB", (2560, 1600))
-            if name:
+            im = Image.new("RGB", self.size)
+            if name and self.size == (2560, 1600):
                 x, y, _, _ = self.sc["screens"][name]["region"]
                 im.paste(Image.open(SCREENS / f"{name}.png"), (x, y))
             self.images[name] = im
@@ -217,6 +217,15 @@ def test_no_input_without_the_main_menu(hzd):
     assert [i for i in d.inputs if i[0] != "close_input"] == []
     assert d.killed and players_files_are_back(hzd)
     assert (hzd["run_dir"] / "screen-not-seen-rep0-main.png").exists()
+
+
+def test_no_input_on_a_screen_of_another_size(hzd):
+    d = hzd["fake"](size=(1920, 1080))          # a laptop at 1080p: the scenario's clicks are 2560x1600 pixels
+    with pytest.raises(menu.WrongWindowSize, match="window is 1920x1080, the scenario's screens are for 2560x1600"):
+        hzd["play"](d)
+    assert [i for i in d.inputs if i[0] != "close_input"] == []
+    assert d.killed and players_files_are_back(hzd)
+    assert (hzd["run_dir"] / "wrong-size-rep0.png").exists()
 
 
 def test_no_input_when_the_launch_ignored_the_env_file(hzd):

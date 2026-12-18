@@ -41,10 +41,14 @@ def library(repo, tmp_path, monkeypatch):
     (apps / "compatdata" / "1151640" / "version").write_text("11.0-100\n")
     (apps / "common" / "Horizon Zero Dawn" / "nvngx_dlss.dll").write_bytes(fake_dll((310, 9, 1, 0)))
     site_config._read.cache_clear()
-    commands = {"iwgetid": "02:00:00:00:00:AA", "dpkg-query": "0.6.9.1-2build1"}
+    commands = {"iwgetid": "02:00:00:00:00:01", "dpkg-query": "0.6.9.1-2build1"}
     monkeypatch.setattr(environment, "_command", lambda *args: commands[args[0]])
     monkeypatch.setattr(environment.readings, "gpu_inventory",
                         lambda timeout=20: [{"name": "NVIDIA GeForce RTX 3090", "driver": "620.73"}])
+    monkeypatch.setattr(environment.readings, "cpu_model", lambda: "Fake CPU 9000")
+    monkeypatch.setattr(environment.readings, "meminfo_mib", lambda: {"MemTotal": 64000})
+    monkeypatch.setattr(environment.readings, "power_state", lambda: None)          # a desktop: no supplies
+    monkeypatch.setattr(environment.readings, "platform_profile", lambda: None)
     yield lib
     site_config._read.cache_clear()
 
@@ -55,12 +59,26 @@ HZD = {"horizon_zero_dawn": {"steam_app_id": 1151640}}
 def test_capture(library):
     snap = environment.capture(HZD)
     assert snap["gpu"] == [{"name": "NVIDIA GeForce RTX 3090", "driver": "620.73"}]
-    assert snap["wifi_bssid"] == "02:00:00:00:00:aa"
+    assert snap["wifi_bssid"] == "02:00:00:00:00:01"
     assert snap["mangohud"] == "0.6.9.1-2build1"
     assert snap["kernel"]
     assert snap["hardware_readings"]["commit"] is not None
     assert snap["games"] == {"horizon_zero_dawn": {"steam_build_id": "18736222", "proton": "11.0-100",
                                                    "dlss": {"nvngx_dlss.dll": "310.9.1.0"}}}
+    assert snap["machine"] == "desktop" and snap["cpu"] == "Fake CPU 9000" and snap["ram_total_mib"] == 64000
+    assert snap["power"] is None and snap["platform_profile"] is None
+    assert snap["site"]["machine"]["hold"] == "desk" and snap["site"]["stream_host"]["clients"] == ["legion-5pro"]
+    assert "history" not in snap["site"] and "stream_client" not in snap["site"]
+
+
+def test_capture_on_a_laptop(library, laptop, monkeypatch):
+    battery = {"ac_online": True, "batteries": [{"name": "BAT0", "capacity_pct": 90, "status": "Charging"}]}
+    monkeypatch.setattr(environment.readings, "power_state", lambda: battery)
+    monkeypatch.setattr(environment.readings, "platform_profile", lambda: "performance")
+    snap = environment.capture(HZD)
+    assert snap["machine"] == "laptop" and snap["power"] == battery and snap["platform_profile"] == "performance"
+    assert snap["wifi_bssid"] is None                          # site.toml names no Wi-Fi interface
+    assert set(snap["site"]) == {"machine", "steam", "launch_env_files"}
 
 
 def test_a_game_steam_does_not_list_is_an_error(library):

@@ -35,4 +35,4 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int) -> P
     if scenario["driver"] == "menu":
         from . import menu
         return menu.play(scenario, game, config, run_dir, rep)
-    raise DriverNotPorted(f"driver '{scenario['driver']}' is not ported yet; use the scripts in ~/bench/bin")
+    raise DriverNotPorted(f"driver '{scenario['driver']}' is not ported yet")

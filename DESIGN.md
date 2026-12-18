@@ -31,15 +31,17 @@ being tuned. Folding it into the config would multiply configs (config x bitrate
 `streams/no-stream.yaml` is the explicit "nothing open" case, never a missing value.
 
 **The environment** (`gamekit/environment.py`) is one snapshot per run, stored once per distinct content in the
-`environment` table by the sha256 of its JSON: the card and its driver (through `hardware_readings`), the kernel, the
-MangoHud package version, the BSSID of `[host] wifi_interface`, the hardware-readings checkout's commit, and per game
+`environment` table by the sha256 of its JSON: the machine and the site.toml values the run depends on (see "Machine
+config"), the card and its driver (through `hardware_readings`), the CPU model, the RAM, the power state and platform
+profile (a laptop's), the kernel, the MangoHud package version, the BSSID of `[machine] wifi_interface` (when set), the hardware-readings checkout's commit, and per game
 of the run Steam's build id (`appmanifest_<app id>.acf`), the Proton version that last ran its prefix
 (`compatdata/<app id>/version`) and the version of every `nvngx_dlss*.dll` in its folder (read from the DLL's version
 resource, so a swapped DLL shows). `gamekit environment` prints it; `run` stores it with its run row.
 
 **Why the access point is in the environment.** On 2026-12-16 a weak access point turned a stream test into a Wi-Fi
 test (up to 86% of frames lost). The BSSID the desktop is associated with is captured per run, and a report must
-never compare stream runs across access points without saying so.
+never compare stream runs across access points without saying so. The BSSIDs stay in the database and in site.toml,
+never in git: an access point's BSSID can be located.
 
 ## The database and its migrations
 
@@ -57,7 +59,8 @@ with nothing changed writes nothing. `gamekit run` refuses while the fingerprint
 records versions the database has not seen; `run --sync` syncs first. As in evalkit's `sync.py`.
 
 **Which code made a run**: `run.git_commit`, `run.git_dirty` and `run.git_diff_sha` (`gamekit/code_state.py`, as in
-evalkit). Only the code counts (`gamekit/`, `pyproject.toml`, `uv.lock`, `site.toml`); specs have versions of their own.
+evalkit). Only the code counts (`gamekit/`, `bin/`, `pyproject.toml`, `uv.lock`); specs have versions of their own, and
+site.toml's values are in the environment.
 A dirty run keeps the sha of its uncommitted changes, so runs made with the same uncommitted code can be grouped. Why now: the first real pass is not in
 the database yet, and every change to the tables after it needs a step that carries the rows along.
 
@@ -83,7 +86,7 @@ config's into it (`gamekit/game_settings.py`: the `preset_file`, then the config
 folder, so the cloud keeps the pass's settings until the player's next session ends.
 
 **Launch env**: gamekit launches through Steam, so it cannot set variables itself. Each game's Steam launch option
-runs `~/bench/bin/game-wrap.sh <env file> %command%`; the env file per game is in `site.toml`
+runs `<repo>/bin/game-wrap.sh <env file> %command%`; the env file per game is in `site.toml`
 (`[launch_env_files]`). The `menu` driver writes the config's `env` into it, plus MangoHud's variables pointing the
 frame log into the run folder, and puts the player's file back after the launch (`gamekit/launch_env.py`). MangoHud
 only logs when the wrapper exported its variables, so a first screen without a new log means the launch ignored the
@@ -149,24 +152,67 @@ Rules that came from mistakes (shared note `setup-game-tuning`), built in rather
 
 ## Machines
 
-- **Host** (desktop): runs the game, the drivers, the sampler and the database.
-- **Client** (Legion 5 Pro today; Y530 and MacBook later): runs Moonlight, in a hidden Xwayland window for
-  benchmarks (`~/legion-perf-setup/hidden-stream.sh` today), and returns Moonlight's statistics.
-**Who drives a stream run: the client.** The client runs `gamekit client run ...`, which starts `gamekit run` on the
-desktop over SSH and then serves the run's stream requests until it ends (see "Stream runs"). A run without a stream
-starts on the desktop. Why the client: it is the side that can always reach the other (the laptop has a key and an
-alias for the desktop; a MacBook or the Y530 will too), and today's scripts already work this way. Since 2026-12-18
-the desktop also has a key for the 5 Pro (`legion-5pro.local`), used to read its scripts; gamekit does not depend
-on it. The database stays on the desktop; a client only plays the stream and hands back its log.
+gamekit runs on any Linux machine with an NVIDIA GPU and Steam: the desktop, a laptop. Every machine can play runs
+without a stream; some also play a role:
 
-**How a run gets the GPU: `desk --gaming`.** `gamekit run` checks that `desk on --gaming` holds evalkit's queue
-(models unloaded) and refuses to start otherwise; it never takes or releases the hold itself. gamekit's queue (see
-"The queue") is the one part that takes it, by calling `desk`, never evalkit's worker or its queue file, so the two
-repos are not tied to each other's releases. The check (`gamekit/gaming_hold.py`) reads two files and writes none: `desk`'s `on` marker
-(`[host] desk_state_dir`, written as the last step of `desk on --gaming`, after the queue is held, the suite has ended
-and the models are unloaded) and evalkit's queue file (`[host] evalkit_run_queue`: `paused` true, no item
-`running`). Either missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through
-llama-swap after `desk on --gaming` is not seen.
+- **Stream host** (the desktop today, `[stream_host]` in its site.toml): runs Sunshine, so a stream profile with a
+  client can be played there. A machine without `[stream_host]`, or one whose `clients` do not list the profile's
+  client, refuses that run before it starts (`stream.StreamNotSetUp`). `lint` does not check stream clients: the
+  stream profiles are shared, the roles are per machine.
+- **Stream client** (the Legion 5 Pro, `[stream_client]`): runs Moonlight, in a hidden Xwayland window for
+  benchmarks, and returns Moonlight's statistics. A laptop can be a stream client and a machine that plays its own
+  runs at once.
+- **Shared GPU** (the desktop, `[machine] hold = "desk"`): evalkit uses the same GPU, so a run needs the gaming hold
+  (below). A machine with `hold = "none"` has nothing else on its GPU and needs no hold.
+
+**Who drives a stream run: the client.** The client runs `gamekit client run ...`, which starts `gamekit run` on the
+stream host over SSH (`[stream_client] desktop_ssh`) and then serves the run's stream requests until it ends (see
+"Stream runs"). A run without a stream starts on the machine that plays it. Why the client: it is the side that can
+always reach the other (the laptop has a key and an alias for the desktop), and the scripts before gamekit worked this
+way. The stream run's results are in the stream host's database; a client only plays the stream and hands back its
+log.
+
+**How a run gets the GPU: `desk --gaming`** (on a machine with `hold = "desk"`). `gamekit run` checks that
+`desk on --gaming` holds evalkit's queue (models unloaded) and refuses to start otherwise; it never takes or releases
+the hold itself. gamekit's queue (see "The queue") is the one part that takes it, by calling `desk`, never evalkit's
+worker or its queue file, so the two repos are not tied to each other's releases. The check
+(`gamekit/gaming_hold.py`) reads two files and writes none: `desk`'s `on` marker (`[gaming_hold] desk_state_dir`,
+written as the last step of `desk on --gaming`, after the queue is held, the suite has ended and the models are
+unloaded) and evalkit's queue file (`[gaming_hold] evalkit_run_queue`: `paused` true, no item `running`). Either
+missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through llama-swap after
+`desk on --gaming` is not seen. The hold is explicit (`hold`), never inferred from missing keys: a desktop whose
+`[gaming_hold]` goes missing is a site.toml error, not a machine without a hold.
+
+**A laptop's own rules.** A run refuses while the machine runs on its battery (`runner.OnBattery`, checked before
+the run row and before every pass): a laptop on battery throttles, so the pass would measure the battery. A laptop
+idles warmer, so the temperature a pass waits for is the machine's (`[machine] cool_to_c`). On hybrid graphics a game
+can render on the integrated GPU, which its frame times do not show: a pass during which the NVIDIA GPU was under
+`runner.MIN_GPU_UTIL_PCT` busy over the measured seconds is invalid. The environment records the power state and the
+platform profile (balanced, performance), and a comparison says when its rows mix profiles.
+
+## Machine config, and why it is not in git
+
+`site.toml` holds what differs per machine: its name and gaming hold, the Steam library, the launch env files, the
+stream roles, the dashboard port. It used to be tracked, so that a run's commit pinned the values it used. The repo is
+public, and those values (addresses, host names, home paths, access points) are a machine's own, so `site.toml` is
+not in git: each machine makes its own from `site.example.toml`, which explains every key. What git no longer pins, the
+run keeps itself: the environment stores `site_config.snapshot()`, the sections a run depends on, so two runs that
+used different values have different environments.
+
+It is checked against a schema (`specs.SITE`) when it is read, like the specs: an unknown key is an error with a
+"did you mean", a missing one is an error, and a section belongs to a role (`[gaming_hold]` exactly when
+`hold = "desk"`). The tests never read the real file: they write one from `tests/fixtures/site-<machine>.toml` with
+every path in the test's folder, and a test that reaches the real one fails (`conftest.RealSiteInTest`).
+
+## Which machine a result is from
+
+Each machine keeps its own database: a laptop's runs are in the laptop's `data/gamekit.sqlite`. Every run records its
+machine (`run.machine`, `[machine] name`), and the database records whose it is (`meta.machine`, migration step 5;
+the runs from before that step were all made or imported on the desktop that holds the database, so the step names
+them after it). `db.connect` refuses a database of another machine (`db.MachineMismatch`), so a copied `data/` folder
+never mixes machines. A comparison has one row per machine x config x stream profile, so two machines' passes are
+never averaged together. Gathering several machines' databases into one dashboard is a later step: `run.machine`
+is what it will key on.
 
 ## Stream runs
 
@@ -187,7 +233,7 @@ run per client at a time (`ClientBusy`).
 
 **Per pass:**
 
-1. The run posts `open` and waits for a new session in Sunshine's log (`[host] sunshine_log`,
+1. The run posts `open` and waits for a new session in Sunshine's log (`[stream_host] sunshine_log`,
    `gamekit/collectors/sunshine.py`), at most `stream.OPEN_SECONDS`. The desktop checks the stream itself; the
    client's word that it started Moonlight is not proof. No session (or the client reports that Moonlight failed
    to start): `stream.StreamDidNotOpen`, stored as the pass's error, and the run ends, like a driver failure. The
@@ -209,8 +255,8 @@ seconds; its log counts time from its own start, on the client's clock, so it is
 failed sends are cut to the window, on the desktop's clock.
 
 **The hidden window** (`gamekit/client.py`, from `hidden-stream.sh`): Xwayland on its own display
-(`[clients.<name>] xwayland_display`, sized to the profile's resolution) and Moonlight in it as an X11 program
-(`moonlight` in `site.toml`), so the stream does not take the laptop's screen. COSMIC shows it as a small
+(`[stream_client] xwayland_display`, sized to the profile's resolution) and Moonlight in it as an X11 program
+(`[stream_client] moonlight`), so the stream does not take the laptop's screen. COSMIC shows it as a small
 letterboxed viewer; the stream itself is full size. The client refuses to start while a Moonlight it did not start
 is running, waits for the display before Moonlight starts (the 2026-12-17 22:26 stream failed with "could not
 connect to display :9"), and only stops what it started. `gamekit client run` runs in the client's desktop session
@@ -225,8 +271,8 @@ connect to display :9"), and only stops what it started. `gamekit client run` ru
 waiting item in order and releases the hold (`gamekit/runqueue.py`, `gamekit/desk.py`). The queue is
 `data/queue.json`, edited under a lock, like evalkit's.
 
-- **It takes the hold through `desk`, and only gives back what it took.** `work` runs `desk on --gaming` ([host] desk),
-  which waits for evalkit's running suite to finish (never `--now`: evalkit keeps its running item), unloads the
+- **It takes the hold through `desk`, and only gives back what it took.** `work` runs `desk on --gaming`
+  ([gaming_hold] desk; on a machine with `hold = "none"` there is no hold and `work` calls no `desk`), which waits for evalkit's running suite to finish (never `--now`: evalkit keeps its running item), unloads the
   models and starts Steam. It runs desk without a terminal, so when the desktop session is down and desk needs sudo,
   desk fails and the queue says so; it never types a password. A hold that was there before `work` started (someone
   ran `desk on --gaming` by hand) is left held. A hold it took, it releases with `desk off --gaming` when it is done,
@@ -259,8 +305,9 @@ by `gamekit import-history [source ...] [--dry-run]`, as runs with `provenance =
 folder has a table, `imports/<source>.yaml` (schema `specs.IMPORT_TABLE`), written by hand from the notes of the
 time: which config and stream profile every old label was, and what the notes say (invalid passes with a reason, the
 client's own stream statistics, other load). Every file of the folder must be under `runs` or match a `skip` glob,
-so nothing is left out unseen. `imports/desktop.yaml` holds what the old files did not record: the driver, Proton and
-the access points wifi0 was on (from the kernel journal).
+so nothing is left out unseen. `imports/desktop.yaml` holds what the old files did not record: the driver and Proton.
+The access points the desktop was on then (from the kernel journal) are its own and stay out of git: site.toml,
+`[history] access_points`.
 
 - **Names, as evalkit does it.** An old setup that a current config reproduces goes under that config's name, with a
   version of its own (`imported-<sha12>` of the spec the table describes), so history sits beside new runs but no
@@ -295,7 +342,7 @@ exactly two things, both read-only on gamekit's side:
 **The compute notice** is the only place gamekit shows anything about evalkit. A line on top of gamekit's
 dashboard says whether the GPU is free for a game: the hold (`gaming_hold.py`) and the processes using the GPU with
 their memory (`hardware_readings.readings.gpu_processes`, so a llama-server or any other program shows, not only
-evalkit's queue; compute processes are marked). It is optional: without `[host] evalkit_run_queue` in `site.toml` the
+evalkit's queue; compute processes are marked). On a machine without a hold (`[machine] hold = "none"`) the
 hold part is left out and only the GPU processes show. A GPU that cannot be read (no `nvidia-smi`, one that hangs past
 5 s) is said in the notice, not an error. The reason the hold is not held is the same text a run refuses with
 (`gaming_hold.why_not_held`). It never pauses, stops or queues anything; a run still decides for itself through
@@ -326,7 +373,8 @@ The cost: a change there can break evalkit's queue, so it is tested from every r
 it as a path dependency. evalkit moves to it in a change of its own (its queue worker has to be restarted on the new
 code); until then evalkit's `hw.py` is the original of `readings`, which keeps its behaviour. The one difference:
 `temperatures` takes the hwmon chip names as arguments, since each repo keeps its machine's names in its own
-`site.toml`. A sampler that dies (no `nvidia-smi`, a hang) raises when it is stopped, so a pass never gets hardware
+`site.toml`. For laptops it also reads the CPU model, the power supplies (`power_state`: AC, batteries) and the ACPI
+platform profile, each None on a machine that has none. A sampler that dies (no `nvidia-smi`, a hang) raises when it is stopped, so a pass never gets hardware
 numbers from a sampler that quietly stopped.
 
 ## Porting plan
@@ -388,3 +436,10 @@ numbers from a sampler that quietly stopped.
    dashboard served `/api/queue` on this desktop. Runs without a stream only; one run at a time (`data/run.lock`).
    Left: the first real `gamekit queue work` (it calls the real `desk`), and the page has not been looked at in a
    browser yet.
+10. More than one machine (see "Machines", "Machine config" and "Which machine a result is from"): made, tested
+   against a desktop's and a laptop's site.toml and fake machines. `site.toml` per machine, untracked, checked against
+   `specs.SITE`; `[machine] hold = "none"` for a machine without evalkit (the queue then calls no `desk`); stream runs
+   only where `[stream_host]` serves the client; `run.machine` and `meta.machine` (migration step 5); refusing on
+   battery; the machine's own cool-down temperature; a pass the NVIDIA GPU sat out is invalid; the menu driver stops
+   before any input on a window of another size than its scenario's; Compare has a row per machine. Left: the first
+   laptop run, gathering the machines' databases into one dashboard, and scenario screens for other resolutions.

@@ -9,6 +9,8 @@ let data = null, sort = {key: "started", dir: -1}, imported = true;
 const COLS = [
   {key: "id", label: "Run", num: true, value: r => r.id, cell: r => runLink(r.id)},
   {key: "started", label: "Started", value: r => r.started, cell: r => when(r.started)},
+  {key: "machine", label: "Machine", tip: "[machine] name in site.toml where the run was played",
+   value: r => r.machine, cell: r => esc(r.machine ?? "–")},
   {key: "suite", label: "Suite", value: r => r.suite, cell: r => esc(r.suite)},
   {key: "configs", label: "Config", value: r => r.configs.map(c => c.name).join(" "),
    cell: r => r.configs.map(c => esc(c.name)).join("<br>") || "–"},
@@ -19,7 +21,9 @@ const COLS = [
   {key: "invalid", label: "Invalid", num: true, value: r => r.invalid, cell: r => r.invalid ? `<span class="warn">${r.invalid}</span>` : "0"},
   {key: "errors", label: "Failed", num: true, value: r => r.errors, cell: r => r.errors ? `<span class="bad">${r.errors}</span>` : "0"},
   {key: "driver", label: "Driver", value: r => r.environment.driver, cell: r => esc(r.environment.driver ?? "–")},
-  {key: "ap", label: "Access point", tip: "the desktop's Wi-Fi access point (BSSID), last three bytes",
+  {key: "profile", label: "Profile", tip: "the platform profile (a laptop's balanced, performance, ...)",
+   value: r => r.environment.platform_profile, cell: r => esc(r.environment.platform_profile ?? "–")},
+  {key: "ap", label: "Access point", tip: "the machine's Wi-Fi access point (BSSID), last three bytes",
    value: r => r.environment.access_point, cell: r => ap(r.environment.access_point)},
   {key: "code", label: "Code", value: r => r.provenance ?? r.git_commit,
    cell: r => r.provenance ? `<span class="muted" title="${esc(r.imported_from)}">${esc(r.provenance)}</span>`

@@ -9,7 +9,8 @@ and a stream profile without a client. A stream run starts on its client (`gamek
 the client has to be in its desktop session to show Moonlight.
 
 `work` holds WORKER_LOCK while it works, so one worker at a time, and a `gamekit run` started by hand refuses while it
-holds it (QueueWorking). It takes the gaming hold through `desk` (gamekit/desk.py), then plays the waiting items one by
+holds it (QueueWorking). It takes the gaming hold through `desk` (gamekit/desk.py; nothing on a machine whose
+[machine] hold is "none"), then plays the waiting items one by
 one, each as `gamekit run ... --sync --queue-item ID` with its output in data/logs/queue-item-<id>.log, and records the
 run's id in the item as soon as the run row exists. An item whose run fails ends the work: the rest wait, since a
 driver that lost the screen must not be followed by another launch. When nothing waits any more (or the work ends

@@ -39,7 +39,7 @@ class BenchmarkNotProven(PassFailed):
 def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desktop=None,
          library: Path | None = None, root: Path | None = None) -> Pass:
     desktop = desktop or steam.Desktop()
-    library = library or site_config.path("host", "steam_library")
+    library = library or site_config.path("steam", "library")
     root = root or paths.root()
     app = int(game["steam_app_id"])
     steam.refuse_if_running(desktop, app)

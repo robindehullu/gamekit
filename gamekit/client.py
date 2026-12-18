@@ -49,8 +49,8 @@ class Desktop:
     """The desktop as a client reaches it: `gamekit` there, one SSH call per command."""
 
     def __init__(self, root: Path | None = None, sleep=time.sleep, clock=time.monotonic):
-        self.host = site_config.value("host", "ssh_from_clients", root)
-        self.checkout = site_config.value("host", "checkout", root)
+        me = site_config.stream_client(root)
+        self.host, self.checkout = me["desktop_ssh"], me["desktop_checkout"]
         self.sleep, self.clock = sleep, clock
 
     def gamekit(self, *args: str, stdin: str | None = None) -> str:
@@ -105,7 +105,9 @@ class HiddenStream:
     the processes it started."""
 
     def __init__(self, name: str, root: Path | None = None):
-        c = site_config.client(name, root)
+        c = site_config.stream_client(root)
+        if c["name"] != name:
+            raise NotAStream(f"this machine is stream client {c['name']} ([stream_client] name), not {name}")
         self.name = name
         self.moonlight = shlex.split(c["moonlight"])
         self.version_command = c["moonlight_version"]

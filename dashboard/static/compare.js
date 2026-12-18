@@ -1,5 +1,5 @@
-/* The Compare page: at one metrics version, one table per scenario version, one row per config version x stream
-   profile version. Its rules (which passes count, what the means are) are gamekit/views.py's. */
+/* The Compare page: at one metrics version, one table per scenario version, one row per machine x config version x
+   stream profile version. Its rules (which passes count, what the means are) are gamekit/views.py's. */
 import {get} from "./api.js";
 import {$, card, passLink} from "./dom.js";
 import {ap, esc, fmt, mver, plural, ver} from "./format.js";
@@ -9,6 +9,7 @@ let versions = null, picked = null, data = null, sort = {key: "avg", dir: -1}, c
 
 const mean = k => r => r.mean[k];
 const COLS = [
+  {key: "machine", label: "Machine", value: r => r.machine, cell: r => esc(r.machine ?? "–")},
   {key: "config", label: "Config", value: r => r.config,
    cell: r => `${esc(r.config)} <span class="muted" title="${esc(r.config_version)}">@${esc(ver(r.config_version))}</span>`
      + (r.config_current ? ' <span class="tag good" title="the version in configs/ now">current</span>' : "")},
@@ -43,6 +44,10 @@ function apNote(t) {
   if (t.stream_access_points.length > 1) {
     notes.push(`Its stream runs come from ${t.stream_access_points.length} access points (${t.stream_access_points.map(ap).join(", ")}): ` +
       "compare stream rows on the same access point only; a weak one measures the Wi-Fi.");
+  }
+  if (t.platform_profiles.length > 1) {
+    notes.push(`Its rows ran under ${t.platform_profiles.length} platform profiles (${t.platform_profiles.join(", ")}): ` +
+      "compare rows under the same profile only; a laptop's profile moves its power limits.");
   }
   if (t.stream_access_point_unknown) notes.push(`${plural(t.stream_access_point_unknown, "stream row")} include runs with no recorded access point.`);
   return notes.map(n => `<p class="note warn">${esc(n)}</p>`).join("");

@@ -5,9 +5,11 @@ stored reference image are both cut to bright pixels (grey above 150), and they 
 by more than 60% (intersection over union). Text on a moving background passes; another menu does not.
 
 Screenshots go through Xwayland (`xwininfo` finds the window by title, `xwd` dumps it), with the desktop session's
-variables (DISPLAY, XAUTHORITY) taken from `[host] desktop_env` in site.toml, so a run started over ssh sees the same
-screen as the person at the desktop.
+variables (DISPLAY, XAUTHORITY) taken from `[machine] session_env` in site.toml when it is set, so a run started over
+ssh sees the same screen as the person at the machine; without it, the run's own session variables (a run started in a
+terminal of the desktop session).
 """
+import os
 import re
 import struct
 import subprocess
@@ -46,8 +48,10 @@ def shows(shot: Image.Image | None, region: list[int], reference: Image.Image) -
 
 
 def session_env() -> dict[str, str]:
-    """The desktop session's variables, from the script named by `[host] desktop_env`."""
-    script = site_config.path("host", "desktop_env")
+    """The desktop session's variables: from the script named by `[machine] session_env`, else this process's own."""
+    if not site_config.has("machine", "session_env"):
+        return {k: v for k, v in os.environ.items() if k in SESSION_VARS}
+    script = site_config.path("machine", "session_env")
     out = subprocess.run(["bash", "-c", f'. "{script}" >/dev/null; env'], capture_output=True, text=True,
                          check=True).stdout
     env = {}

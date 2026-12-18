@@ -95,8 +95,9 @@ def test_streams(repo):
     assert "stream moonlight-5pro-1600p-35mbit.codec: must be one of H.264, HEVC, AV1; is 'h265'" in p
     change(repo, "streams/no-stream.yaml", fps=None)
     change(repo, "streams/moonlight-5pro-1600p-35mbit.yaml", codec="HEVC", bitrate_kbps=35000)
-    assert problems(repo) == ["stream moonlight-5pro-1600p-35mbit: client 'legion-5' is not in site.toml "
-                              "([clients.<name>]: legion-5pro)"]
+    assert problems(repo) == []          # whether this machine serves the client is the run's check, not lint's
+    change(repo, "streams/moonlight-5pro-1600p-35mbit.yaml", client="Legion_5")
+    assert problems(repo) == ["stream moonlight-5pro-1600p-35mbit: client 'Legion_5' must be kebab-case"]
 
 
 def test_suite_lists_a_scenario_once(repo):

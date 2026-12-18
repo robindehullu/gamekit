@@ -1,0 +1,46 @@
+# A desktop for the tests: a gaming hold, a stream host and (to test the client's side in the same folder) a stream
+# client. @TMP@ is the test's folder (tests/conftest.py), so nothing reaches this machine's games or gaming state.
+[machine]
+name = "desktop"
+hold = "desk"
+cpu_chip = "coretemp"
+cool_to_c = 60
+wifi_interface = "wlan0"
+session_env = "@TMP@/machine/session_env"
+
+[steam]
+library = "@TMP@/machine/steam_library"
+console_log = "@TMP@/machine/steam_console_log"
+
+[launch_env_files]
+horizon_zero_dawn = "@TMP@/machine/horizon_zero_dawn"
+cyberpunk_2077 = "@TMP@/machine/cyberpunk_2077"
+
+[gaming_hold]
+desk = "@TMP@/desk/desk"
+desk_state_dir = "@TMP@/desk/desk_state_dir"
+evalkit_run_queue = "@TMP@/desk/evalkit_run_queue"
+
+[stream_host]
+sunshine_address = "192.0.2.10"
+sunshine_log = "@TMP@/machine/sunshine_log"
+clients = ["legion-5pro"]
+
+[stream_client]
+name = "legion-5pro"
+desktop_ssh = "desktop"
+desktop_checkout = "~/gamekit"
+moonlight = "moonlight"
+moonlight_version = "moonlight --version"
+xwayland_display = ":9"
+wifi_interface = "wlan1"
+
+[dashboard]
+port = 8003
+
+[history]
+bench = "@TMP@/machine/bench"
+access_points = [
+  {from = "2026-12-14 00:00:00", bssid = "02:00:00:00:00:01", name = "strong"},
+  {from = "2026-12-16 18:00:00", bssid = "02:00:00:00:00:02", name = "weak"},
+]

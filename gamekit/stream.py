@@ -22,6 +22,23 @@ APP = "Desktop"             # the Sunshine app a stream opens (~/.config/sunshin
 ENCODERS = {"H.264": "h264_nvenc", "HEVC": "hevc_nvenc", "AV1": "av1_nvenc"}   # Sunshine's encoder per codec
 
 
+class StreamNotSetUp(RuntimeError):
+    """A stream profile names a client this machine does not stream to ([stream_host] clients in site.toml)."""
+
+
+def require_set_up(profile: dict, root: Path | None = None) -> None:
+    """StreamNotSetUp unless this machine hosts streams to the profile's client; nothing for a profile without one."""
+    who = profile["client"]
+    if who is None:
+        return
+    if not site_config.has("stream_host", root=root):
+        raise StreamNotSetUp(f"stream profile streams to {who}, but this machine hosts no streams (no [stream_host] in "
+                             "site.toml): run it without a stream (-t no-stream)")
+    if who not in site_config.stream_clients(root):
+        raise StreamNotSetUp(f"stream profile streams to {who}, which this machine does not serve ([stream_host] "
+                             f"clients in site.toml: {', '.join(site_config.stream_clients(root))})")
+
+
 class StreamDidNotOpen(RuntimeError):
     """No new Sunshine session within OPEN_SECONDS of the request, or the client could not start Moonlight."""
 
@@ -118,7 +135,7 @@ class Link:
         """Ask the client to open the stream and wait for its session in Sunshine's log; the session's start.
         StreamDidNotOpen when the client reports Moonlight failed, or no session starts within OPEN_SECONDS."""
         posted = self.machine.clock()
-        address = site_config.value("host", "sunshine_address")
+        address = site_config.value("stream_host", "sunshine_address")
         seq = self._post("open", moonlight=moonlight_args(self.profile.data, address), address=address,
                          resolution=self.profile.data["resolution"])
 

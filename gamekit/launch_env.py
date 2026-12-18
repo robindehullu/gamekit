@@ -1,7 +1,7 @@
 """The environment a game is launched with for one pass.
 
 gamekit launches through Steam (`steam -applaunch`), so it cannot pass variables itself. The game's Steam launch option
-runs `~/bench/bin/game-wrap.sh <env file> %command%`, which sources that file first; the file's path per game is in
+runs `<repo>/bin/game-wrap.sh <env file> %command%`, which sources that file first; the file's path per game is in
 site.toml, `[launch_env_files]`. For a pass the driver writes the config's `env` into that file, plus MangoHud's
 variables when the scenario's frames come from MangoHud, and puts the file from before the pass back afterwards (or
 removes it, when there was none): the player's own launches use it too.

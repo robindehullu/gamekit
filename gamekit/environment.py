@@ -2,14 +2,22 @@
 (by the sha256 of its JSON), and referenced by run.environment_id.
 
 What a snapshot holds:
+  machine            [machine] name in site.toml (also in run.machine)
+  site               the site.toml values a run depends on (site_config.snapshot): site.toml is not in git, so the
+                     run keeps them itself
   gpu                the card and its driver (hardware_readings.readings.gpu_inventory: name, driver, VRAM, power
                      limit, PCIe, VBIOS); None without nvidia drivers
+  cpu                the CPU's model name (/proc/cpuinfo)
+  ram_total_mib      the RAM the kernel sees
+  power              {ac_online, batteries} (readings.power_state); None on a machine with neither (a desktop)
+  platform_profile   the ACPI platform profile (balanced, performance, ...); None when the firmware has none
   kernel             the running kernel's release
   mangohud           the installed MangoHud package's version (dpkg); None when it is not installed that way
-  wifi_bssid         the access point [host] wifi_interface is associated with, lowercase; None when it is not
+  wifi_bssid         the access point [machine] wifi_interface is associated with, lowercase; None when it is not,
+                     or site.toml names no interface
   hardware_readings  commit, dirty and diff sha of the hardware-readings checkout gamekit imports (its own repo)
   games              per game of the run:
-    steam_build_id   Steam's build id of the installed game (steamapps/appmanifest_<app id>.acf in [host] steam_library)
+    steam_build_id   Steam's build id of the installed game (steamapps/appmanifest_<app id>.acf in [steam] library)
     proton           the Proton version that last ran the game's prefix (steamapps/compatdata/<app id>/version)
     dlss             {path in the game's folder: file version} of every nvngx_dlss*.dll there (super resolution, ray
                      reconstruction, frame generation); {} when the game ships none
@@ -91,12 +99,19 @@ def wifi_bssid(interface: str) -> str | None:
 
 def capture(games: dict[str, dict], root: Path | None = None) -> dict:
     """The snapshot for a run of `games` ({name: game spec data}); reads only."""
-    library = site_config.path("host", "steam_library", root)
+    library = site_config.path("steam", "library", root)
     return {
+        "machine": site_config.machine(root),
+        "site": site_config.snapshot(root),
         "gpu": readings.gpu_inventory(),
+        "cpu": readings.cpu_model(),
+        "ram_total_mib": readings.meminfo_mib()["MemTotal"],
+        "power": readings.power_state(),
+        "platform_profile": readings.platform_profile(),
         "kernel": platform.release(),
         "mangohud": _command("dpkg-query", "--show", "--showformat=${Version}", MANGOHUD_PACKAGE),
-        "wifi_bssid": wifi_bssid(site_config.value("host", "wifi_interface", root)),
+        "wifi_bssid": (wifi_bssid(site_config.value("machine", "wifi_interface", root))
+                       if site_config.has("machine", "wifi_interface", root=root) else None),
         "hardware_readings": code_state.code_state(Path(hardware_readings.__file__).resolve().parent.parent,
                                                    HARDWARE_READINGS_CODE),
         "games": {name: game_state(library, data["steam_app_id"]) for name, data in sorted(games.items())},

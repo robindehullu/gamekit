@@ -44,6 +44,10 @@ class ScreenTimeout(PassFailed):
     pass
 
 
+class WrongWindowSize(PassFailed):
+    """The game window is not the scenario's screen_size: its regions and clicks would land on other spots."""
+
+
 class GameDied(PassFailed):
     pass
 
@@ -81,7 +85,7 @@ class MenuDesktop(steam.Desktop):
 
     def vram_mib(self) -> int:
         from hardware_readings import readings
-        return readings.gpu_memory_used(timeout=5)[0]     # the desktop has one GPU
+        return readings.gpu_memory_used(timeout=5)[0]     # the first NVIDIA GPU: the one a game renders on
 
     def close_input(self) -> None:
         if self.input is not None:
@@ -97,7 +101,7 @@ class MenuDesktop(steam.Desktop):
 def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desktop=None,
          library: Path | None = None, root: Path | None = None, env_file: Path | None = None) -> Pass:
     root = root or paths.root()
-    library = library or site_config.path("host", "steam_library")
+    library = library or site_config.path("steam", "library")
     env_file = env_file or site_config.path("launch_env_files", scenario["game"])
     desktop = desktop or MenuDesktop(game["window"], scenario["screen_size"])
     folder = root / "scenarios" / scenario["game"] / scenario["id"].split(".", 1)[1]
@@ -171,10 +175,22 @@ def _shows(scenario: dict, refs: dict, name: str, shot) -> bool:
     return screen.shows(shot, scenario["screens"][name]["region"], refs[name])
 
 
+def _screenshot(desktop, scenario: dict, run_dir: Path, rep: int):
+    """The game window, checked to be the scenario's screen_size (WrongWindowSize) before anything is judged on it, so
+    no input follows a screen of another size; None while there is no window."""
+    shot = desktop.screenshot()
+    if shot is not None and f"{shot.width}x{shot.height}" != scenario["screen_size"]:
+        _keep(shot, run_dir / f"wrong-size-rep{rep}.png")
+        raise WrongWindowSize(f"the game window is {shot.width}x{shot.height}, the scenario's screens are for "
+                              f"{scenario['screen_size']}: set the game to that resolution (fullscreen), or play a "
+                              "scenario made for this screen")
+    return shot
+
+
 def _wait_for(desktop, scenario, refs, name: str, timeout: float, run_dir: Path, rep: int):
     t0 = desktop.clock()
     while True:
-        shot = desktop.screenshot()
+        shot = _screenshot(desktop, scenario, run_dir, rep)
         if _shows(scenario, refs, name, shot):
             return shot
         if desktop.clock() - t0 > timeout:
@@ -187,7 +203,7 @@ def _wait_for(desktop, scenario, refs, name: str, timeout: float, run_dir: Path,
 def _wait_gone(desktop, scenario, refs, name: str, timeout: float, run_dir: Path, rep: int) -> None:
     t0 = desktop.clock()
     while True:
-        shot = desktop.screenshot()
+        shot = _screenshot(desktop, scenario, run_dir, rep)
         if shot is not None and not _shows(scenario, refs, name, shot):
             return
         if desktop.clock() - t0 > timeout:

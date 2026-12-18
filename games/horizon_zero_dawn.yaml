@@ -1,4 +1,4 @@
-description: Horizon Zero Dawn Complete Edition (Steam), run through Proton on the desktop
+description: Horizon Zero Dawn Complete Edition (Steam), run through Proton
 steam_app_id: 1151640
 process: HorizonZeroDawn.exe
 window: "Horizon Zero Dawn"   # the window title, for screenshots

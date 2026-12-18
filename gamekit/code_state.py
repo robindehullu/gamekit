@@ -1,8 +1,9 @@
 """Which code produced a result: the git commit, and whether that code had uncommitted changes (run.git_commit,
 run.git_dirty, run.git_diff_sha).
 
-Only the code that can change a measurement counts (CODE_PATHS), site.toml included: it holds the Steam library and
-the clients a run used. Games, scenarios, configs, streams and suites are not in it: they have versions of their own.
+Only the code that can change a measurement counts (CODE_PATHS). site.toml is not in it: it is not in git (each
+machine keeps its own), so a run stores the values it used with its environment (site_config.snapshot). Games,
+scenarios, configs, streams and suites are not in it either: they have versions of their own.
 The hardware-readings package lives in its own repo; environment.py records its state with the same function.
 """
 import hashlib
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from .paths import CHECKOUT   # the code that runs, wherever GAMEKIT_ROOT puts the data
 
-CODE_PATHS = ("gamekit", "pyproject.toml", "uv.lock", "site.toml")
+CODE_PATHS = ("gamekit", "bin", "pyproject.toml", "uv.lock")
 
 
 def _git(root: Path, *args) -> subprocess.CompletedProcess:

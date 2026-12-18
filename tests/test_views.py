@@ -25,18 +25,20 @@ class Db:
         self.con.execute("INSERT INTO spec_current VALUES ('config', 'cfg-a', 'c1')")
         self.envs = {}
 
-    def env(self, ap):
-        if ap not in self.envs:
-            snap = {"gpu": {"driver": "620.73.04"}, "games": {"game": {"proton": "Proton 11"}}, "wifi_bssid": ap}
-            self.envs[ap] = self.con.execute("INSERT INTO environment (hash, snapshot_json) VALUES (?, ?)",
-                                             (f"h{len(self.envs)}", json.dumps(snap))).lastrowid
-        return self.envs[ap]
+    def env(self, ap, profile=None):
+        if (ap, profile) not in self.envs:
+            snap = {"gpu": {"driver": "620.73.04"}, "games": {"game": {"proton": "Proton 11"}}, "wifi_bssid": ap,
+                    "platform_profile": profile}
+            self.envs[ap, profile] = self.con.execute("INSERT INTO environment (hash, snapshot_json) VALUES (?, ?)",
+                                                      (f"h{len(self.envs)}", json.dumps(snap))).lastrowid
+        return self.envs[ap, profile]
 
-    def run(self, stream="no-stream", ap=AP1, provenance=None, started="2026-12-18 10:00:00", status="done"):
+    def run(self, stream="no-stream", ap=AP1, provenance=None, started="2026-12-18 10:00:00", status="done",
+            machine="desktop", profile=None):
         return self.con.execute(
             "INSERT INTO run (suite, suite_version, stream, stream_version, environment_id, git_commit, git_dirty,"
-            " provenance, started, status) VALUES ('suite', 'u1', ?, 'v1', ?, 'abc1234', 0, ?, ?, ?)",
-            (stream, self.env(ap), provenance, started, status)).lastrowid
+            " provenance, machine, started, status) VALUES ('suite', 'u1', ?, 'v1', ?, 'abc1234', 0, ?, ?, ?, ?)",
+            (stream, self.env(ap, profile), provenance, machine, started, status)).lastrowid
 
     def pass_(self, run_id, rep, avg=None, config="cfg-a", warmup=0, status="ok", invalid=None, version=None,
               scenario_version="s1", frames_ms=None, hw=None, proof=None):
@@ -117,6 +119,22 @@ def test_a_table_names_the_access_points_of_its_stream_runs(db):
     assert row["access_points"] == [AP1, AP2]
 
 
+def test_runs_of_two_machines_are_never_averaged_together(db):
+    db.pass_(db.run(machine="desktop"), 1, avg=100.0)
+    db.pass_(db.run(machine="laptop", profile="performance"), 1, avg=60.0)
+    [table] = views.comparison(db.con, metrics.VERSION)["tables"]
+    assert [(r["machine"], r["mean"]["avg"]) for r in table["rows"]] == [("desktop", 100.0), ("laptop", 60.0)]
+    assert table["platform_profiles"] == ["performance"]
+
+
+def test_a_table_names_the_platform_profiles_its_rows_mix(db):
+    db.pass_(db.run(machine="laptop", profile="performance"), 1, avg=60.0)
+    db.pass_(db.run(machine="laptop", profile="balanced"), 2, avg=50.0)
+    [table] = views.comparison(db.con, metrics.VERSION)["tables"]
+    [row] = table["rows"]
+    assert table["platform_profiles"] == ["balanced", "performance"] and row["platform_profiles"] == table["platform_profiles"]
+
+
 def test_the_default_metrics_version(db):
     assert views.pick_metrics_version(db.con, None) == metrics.VERSION      # no rows at all
     r = db.run()
@@ -137,7 +155,9 @@ def test_runs_list_counts_and_environment(db):
     [row] = views.runs(db.con)
     assert (row["passes"], row["warmups"], row["invalid"], row["errors"]) == (3, 1, 1, 1)
     assert row["configs"] == [{"name": "cfg-a", "version": "c1"}] and row["client"] == "legion-5pro"
-    assert row["environment"] == {"driver": "620.73.04", "proton": {"game": "Proton 11"}, "access_point": AP2}
+    assert row["environment"] == {"driver": "620.73.04", "proton": {"game": "Proton 11"}, "access_point": AP2,
+                                  "platform_profile": None}
+    assert row["machine"] == "desktop"
     assert [p["id"] for p in views.set_aside(db.con)] == [3, 2]
 
 
@@ -201,3 +221,10 @@ def test_a_proof_screenshot_is_served(db):
     f.write_bytes(b"\x89PNG")
     p = db.pass_(db.run(), 1, proof="data/runs/1/game.route/proof/rep1.png")
     assert views.proof_file(db.con, db.root, p) == (f.resolve(), "image/png")
+
+
+def test_the_summary_of_a_played_runs_environment_lists_its_gpus():
+    snap = {"gpu": [{"name": "NVIDIA GeForce RTX 3070 Laptop GPU", "driver": "620.73.04"}], "games": {},
+            "wifi_bssid": None, "platform_profile": "performance"}                 # environment.capture's shape
+    assert views.environment_summary(snap) == {"driver": "620.73.04", "proton": {}, "access_point": None,
+                                               "platform_profile": "performance"}

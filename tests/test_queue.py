@@ -279,3 +279,14 @@ def test_the_queue_is_served_read_only(queued, repo):
         srv.server_close()
     assert (repo / runqueue.QUEUE_FILE).read_bytes() == before
     assert not (repo / runqueue.WORKER_LOCK).exists()
+
+
+def test_on_a_machine_without_a_hold_work_never_calls_desk(laptop, steam_log):
+    sp = specs.load(laptop)
+    for _ in range(2):
+        runqueue.add(laptop, sp, SUITE, CONFIGS, "no-stream")
+    holds = []
+    d = FakeDesk(lambda *a: None)
+    runs = FakeRuns(during=lambda root, item: holds.append(runqueue.read(root)["worker"]["hold"]))
+    assert runqueue.work(laptop, d, runs, log=quiet) == 0
+    assert d.calls == [] and runs.played == [1, 2] and holds == [desk.NOT_NEEDED] * 2

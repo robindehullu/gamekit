@@ -1,1 +1,1 @@
-"""gamekit: game benchmarks on the desktop, local and streamed. See README.md and DESIGN.md."""
+"""gamekit: game benchmarks on Linux machines, played locally or streamed. See README.md and DESIGN.md."""

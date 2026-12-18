@@ -29,13 +29,15 @@ class FakeSampler:
         r = [x for x in self.rows if t0 <= x["t"] <= t1]
         if not r:
             raise NoSamples("none")
-        return {"samples": len(r), "gpu_util": 97.0}
+        return {"samples": len(r), "gpu_util": self.machine.gpu_util}
 
 
 class FakeMachine:
     def __init__(self, temps=(55.0,)):
         self.temps, self.slept, self.now = list(temps), 0.0, 0.0
         self.held, self.holds_checked = True, 0
+        self.on_battery, self.power_checked = False, 0
+        self.gpu_util = 97.0
         self.sampler_error = None
         self.samplers = []
 
@@ -43,6 +45,11 @@ class FakeMachine:
         self.holds_checked += 1
         if not self.held:
             raise gaming_hold.GamingNotHeld("gaming mode is off")
+
+    def require_power(self):
+        self.power_checked += 1
+        if self.on_battery:
+            raise runner.OnBattery("on battery")
 
     def environment(self, games):
         return {"games": sorted(games), "gpu": "fake"}
@@ -108,10 +115,12 @@ def test_a_run_writes_its_run_passes_frames_and_metrics(repo):
                                  (run["environment_id"],)).fetchone()[0])
     assert env["games"] == ["cyberpunk_2077", "horizon_zero_dawn"]
     assert run["git_commit"] is not None
+    assert run["machine"] == "desktop"
 
     rows = con.execute("SELECT * FROM pass WHERE run_id = ? ORDER BY id", (run_id,)).fetchall()
     assert len(rows) == len(passes) == len(driver.calls) == 8
     assert machine.holds_checked == 8                         # the hold is checked before every pass
+    assert machine.power_checked == 9                         # the power before the run row and before every pass
     assert [(r["scenario"], r["rep"], r["warmup"]) for r in rows] == \
            [(p["scenario"], p["rep"], int(p["warmup"])) for p in passes]
     for r in rows:
@@ -279,3 +288,50 @@ def test_the_tests_cannot_play_a_real_pass(repo):
     con, sp, machine, _ = start(repo)
     with pytest.raises(RealDesktopInTest):
         runner.run(con, repo, sp, SUITE, STREAM, plan(sp)[:1], machine=machine, log=lambda *a: None)
+
+
+def test_a_laptop_on_battery_does_not_start_or_stops_before_the_next_pass(laptop):
+    con, sp, machine, driver = start(laptop)
+    machine.on_battery = True
+    with pytest.raises(runner.OnBattery):
+        runner.run(con, laptop, sp, SUITE, STREAM, plan(sp), machine=machine, play=driver, log=lambda *a: None)
+    assert con.execute("SELECT COUNT(*) FROM run").fetchone()[0] == 0 and driver.calls == []
+
+    machine.on_battery = False
+    unplug = FakeDriver(on_play=lambda n: setattr(machine, "on_battery", n == 2))   # unplugged during the 2nd pass
+    with pytest.raises(runner.OnBattery):
+        runner.run(con, laptop, sp, SUITE, STREAM, plan(sp), machine=machine, play=unplug, log=lambda *a: None)
+    run = con.execute("SELECT * FROM run").fetchone()
+    assert run["status"] == "error" and "OnBattery" in run["error"] and run["machine"] == "laptop"
+    assert con.execute("SELECT COUNT(*) FROM pass").fetchone()[0] == 2
+
+
+@pytest.mark.parametrize("power, refused", [
+    (None, False),                                                                   # a desktop
+    ({"ac_online": True, "batteries": [{"name": "BAT0", "capacity_pct": 50, "status": "Charging"}]}, False),
+    ({"ac_online": False, "batteries": [{"name": "BAT0", "capacity_pct": 50, "status": "Discharging"}]}, True),
+    ({"ac_online": None, "batteries": [{"name": "BAT0", "capacity_pct": 50, "status": "Discharging"}]}, True),
+    ({"ac_online": None, "batteries": [{"name": "BAT0", "capacity_pct": 100, "status": "Full"}]}, False)])
+def test_on_battery_is_judged_from_the_power_state(power, refused):
+    if refused:
+        with pytest.raises(runner.OnBattery, match="plug it in"):
+            runner.require_ac(power)
+    else:
+        runner.require_ac(power)
+
+
+def test_a_laptop_cools_to_its_own_temperature(laptop):
+    con, sp, _, driver = start(laptop)
+    machine = FakeMachine(temps=[69.0])                        # site-laptop.toml: cool_to_c = 70
+    runner.run(con, laptop, sp, SUITE, STREAM, plan(sp)[:1], machine=machine, play=driver, log=lambda *a: None)
+    notes = json.loads(con.execute("SELECT notes_json FROM pass").fetchone()[0])
+    assert notes["cooldown"] == {"waited_seconds": 0.0, "gpu_temp_c": 69.0, "cool": True}
+
+
+def test_a_pass_the_nvidia_gpu_sat_out_is_invalid(laptop):
+    con, sp, machine, driver = start(laptop)
+    machine.gpu_util = 2.0                                     # the game rendered on the integrated GPU
+    runner.run(con, laptop, sp, SUITE, STREAM, plan(sp)[:1], machine=machine, play=driver, log=lambda *a: None)
+    reason = con.execute("SELECT invalid_reason FROM pass").fetchone()[0]
+    assert reason == ("the NVIDIA GPU was 2.0% busy over the measured seconds (under 10%): the game did not render "
+                      "on it")

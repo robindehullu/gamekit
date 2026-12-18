@@ -4,7 +4,7 @@ import pytest
 
 from gamekit import cli, gaming_hold, paths, runner, site_config, sync
 
-from conftest import migrated
+from conftest import migrated, write_site
 from test_sync import RUN
 
 
@@ -80,9 +80,20 @@ def test_why_not_held_is_the_reason_require_gives(desk):
     assert gaming_hold.why_not_held() == str(refused.value)
 
 
-def test_the_hold_is_configured_by_evalkits_queue_in_site_toml(desk, repo):
+def test_the_hold_is_configured_by_machine_hold_in_site_toml(desk, repo):
     assert gaming_hold.configured()
-    site = repo / "site.toml"
-    site.write_text("\n".join(x for x in site.read_text().splitlines() if not x.startswith("evalkit_run_queue =")))
-    site_config._read.cache_clear()
+    desk(False, False)                                           # gaming mode off: a desktop refuses
+    assert gaming_hold.why_not_held() is not None
+    write_site(repo, "laptop")                                   # hold = "none": nothing shares the GPU
     assert not gaming_hold.configured()
+    assert gaming_hold.why_not_held() is None
+    gaming_hold.require()
+
+
+def test_a_desktop_whose_gaming_hold_section_goes_missing_is_an_error_not_a_laptop(repo):
+    site = repo / "site.toml"
+    text = site.read_text()
+    site.write_text(text[:text.index("[gaming_hold]")] + text[text.index("[stream_host]"):])
+    site_config._read.cache_clear()
+    with pytest.raises(site_config.SiteConfigError, match='hold = "desk" needs a \\[gaming_hold\\] section'):
+        gaming_hold.require()

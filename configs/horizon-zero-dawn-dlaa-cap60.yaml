@@ -1,6 +1,6 @@
-description: Robin's play setup of 2026-12-16 - all Ultra, DLAA through DLSS 310, 60 fps cap from VKD3D, V-sync off
+description: The player's setup of 2026-12-16 - all Ultra, DLAA through DLSS 310, 60 fps cap from VKD3D, V-sync off
 game: horizon_zero_dawn
-preset_file: presets/horizon_zero_dawn/ultra-dlss-balanced.ini   # graphicsconfig.ini, whole: Robin's settings, V-sync on
+preset_file: presets/horizon_zero_dawn/ultra-dlss-balanced.ini   # graphicsconfig.ini, whole: the player's settings, V-sync on
 settings:                         # written into the preset for a pass
   Vsync: "False"
 env:

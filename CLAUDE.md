@@ -1,6 +1,7 @@
 # gamekit: instructions for agents
 
-gamekit benchmarks games on the desktop, played locally or streamed through Sunshine/Moonlight. Read README.md (how
+gamekit benchmarks games on Linux machines (the desktop, laptops), played locally or streamed through
+Sunshine/Moonlight. Read README.md (how
 to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour. It is modelled on evalkit
 (`~/bench/evalkit`): when in doubt, do what evalkit's CLAUDE.md says.
 
@@ -21,6 +22,9 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 ```
 
 ## Safety: the desktop is shared
+
+These rules are for the desktop, which shares its GPU with evalkit (`[machine] hold = "desk"`). On a laptop
+(`hold = "none"`) the rules about saves, results and `git status` hold as well.
 
 - evalkit's queue may be running a model. Never start, stop or restart llama-server, llama-swap or the queue worker.
   A game run needs `desk --gaming` (the queue is held and the models unloaded); a run refuses to start otherwise.
@@ -64,12 +68,14 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |
 | Which code produced a run (commit, dirty, sha of the uncommitted diff) | `gamekit/code_state.py` |
 | What a run ran on (driver, Proton, game builds, DLSS DLLs, MangoHud, kernel, access point) | `gamekit/environment.py` |
-| Whether `desk on --gaming` holds evalkit's queue (read only) | `gamekit/gaming_hold.py` |
+| Whether `desk on --gaming` holds evalkit's queue (read only); none on a machine with `hold = "none"` | `gamekit/gaming_hold.py` |
 | Taking and releasing the gaming hold by calling `desk` (only for the queue) | `gamekit/desk.py` |
 | The queue: its file, its items, the worker and its lock | `gamekit/runqueue.py` |
-| One run at a time on the desktop (`data/run.lock`) | `gamekit/runner.py` |
+| One run at a time on a machine (`data/run.lock`); refusing on battery | `gamekit/runner.py` |
+| Which machine a run and a database are from (`run.machine`, `meta.machine`) | `gamekit/migrations.py` (step 5), checked by `gamekit/db.py` |
 | Where the repo root is | `gamekit/paths.py` |
-| This machine's values (Steam library, Sunshine address, dashboard port, Wi-Fi interface, desk and its files, evalkit's queue file, desktop session, launch env files, clients, the old results folder) | `site.toml`, read only by `gamekit/site_config.py` |
+| This machine's values (its name and gaming hold, Steam library, launch env files, stream roles, dashboard port, the old results folder and access points) | `site.toml`: not in git, one per machine, made from `site.example.toml`; schema `specs.SITE`; read only by `gamekit/site_config.py` |
+| The Steam launch wrapper (sources a game's env file) | `bin/game-wrap.sh` |
 | Opening the database (`connect` only opens) | `gamekit/db.py` |
 | Tables and every change to their shape: numbered steps | `gamekit/migrations.py` (`gamekit migrate`) |
 
@@ -79,6 +85,9 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 - Read-only commands and `--dry-run` change nothing.
 - Comments describe the code as it is. Incident notes go in the commit message.
 - New commands go under `gamekit` (`gamekit/cli.py`).
-- Every fix starts with a failing check. Tests never open `data/gamekit.sqlite`, and never reach a real driver,
-  Steam or input device: `tests/conftest.py` makes those refuse, and a test passes fakes.
+- Every fix starts with a failing check. Tests never open `data/gamekit.sqlite` or read the real `site.toml`, and
+  never reach a real driver, Steam or input device: `tests/conftest.py` makes those refuse, and a test passes fakes
+  (a site.toml from `tests/fixtures/site-desktop.toml` or `site-laptop.toml`).
+- The repo is public: no addresses, host names, home paths, access points or other machine values in tracked files.
+  They go in `site.toml`.
 - Say what you ran and what you only read when you report.

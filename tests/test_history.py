@@ -34,9 +34,8 @@ def old(repo):
     shutil.rmtree(repo / "imports", ignore_errors=True)
     (repo / "imports").mkdir()
     (repo / "imports" / "desktop.yaml").write_text(yaml_text({
-        "description": "test desktop", "gpu_driver": "620.73.04", "proton": "Proton Experimental 11.0-20261209",
-        "wifi": [{"from": "2026-12-14 00:00:00", "bssid": "02:00:00:00:00:aa", "name": "strong"},
-                 {"from": "2026-12-16 18:00:00", "bssid": "02:00:00:00:00:bb", "name": "weak"}]}))
+        "description": "test desktop", "gpu_driver": "620.73.04", "proton": "Proton Experimental 11.0-20261209"}))
+    # the access points are site.toml's [history] access_points (tests/fixtures/site-desktop.toml)
     bench = site_config.path("history", "bench", repo)
     bench.mkdir(parents=True)
     return repo
@@ -51,7 +50,7 @@ def sunshine_log(repo, sessions: list[tuple[str, str | None]], first="15:00:00",
         if end:
             lines.append(f"[{DAY} {end}.000]: Info: CLIENT DISCONNECTED")
     lines.append(f"[{DAY} {last}.000]: Info: still here")
-    p = site_config.path("host", "sunshine_log", repo)
+    p = site_config.path("stream_host", "sunshine_log", repo)
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text("\n".join(lines) + "\n")
 
@@ -99,11 +98,12 @@ def test_a_horizon_run_is_imported_once_with_its_frames_proof_metrics_and_source
 
     run = con.execute("SELECT * FROM run").fetchone()
     assert run["provenance"] == "imported:hzd-test" and run["imported_from"] == "hzd-test/x"
+    assert run["machine"] == "desktop"                    # the machine whose database it is (site.toml)
     assert run["suite"] == "hzd-test" and run["suite_version"].startswith("imported-")
     assert run["stream"] == "no-stream" and run["status"] == "done" and run["ended"] == f"{DAY} 16:10:00"
     env = json.loads(con.execute("SELECT snapshot_json FROM environment WHERE id = ?",
                                  (run["environment_id"],)).fetchone()[0])
-    assert env["wifi_bssid"] == "02:00:00:00:00:aa"
+    assert env["wifi_bssid"] == "02:00:00:00:00:01"
     assert env["games"]["horizon_zero_dawn"]["dlss"] == {"nvngx_dlss.dll": "2.3.5"}
 
     passes = con.execute("SELECT * FROM pass ORDER BY rep").fetchall()
@@ -249,7 +249,7 @@ def test_a_run_that_fails_while_it_is_written_leaves_no_row_and_no_file(old, mon
 
 def results_folder(repo, start: str, fr: list[float], summary: dict | None = None) -> None:
     """A results folder of the game named at `start`, whose frames.csv was last written when the route ended."""
-    lib = site_config.path("host", "steam_library", repo)
+    lib = site_config.path("steam", "library", repo)
     from gamekit import specs
     rd = specs.load(repo)["scenario"]["cyberpunk_2077.builtin_benchmark"].data["results_dir"]
     d = lib / rd / f"benchmark_{DAY}_{start.replace(':', '-')}"

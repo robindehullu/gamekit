@@ -74,8 +74,9 @@ def dry_run_checks(a, sp):
             print("  stream: none opened")
         else:
             try:
+                runner.require_stream(profile, root)
                 runner.require_client_free(con, root, profile)
-            except stream.ClientBusy as e:
+            except (stream.StreamNotSetUp, stream.ClientBusy) as e:
                 print(f"  stream: refuses: {e}")
             else:
                 print(f"  stream: one per pass on {profile.data['client']}, which must serve it: start the run there "
@@ -89,12 +90,21 @@ def dry_run_checks(a, sp):
         print(f"  sync: due ({', '.join(parts)}); --sync syncs first")
     else:
         print(f"  sync: refuses: {sync.SyncDue(parts)}")
-    try:
-        gaming_hold.require()
-    except gaming_hold.GamingNotHeld as e:
-        print(f"  gaming hold: refuses: {e}")
+    if not gaming_hold.configured():
+        print("  gaming hold: none on this machine ([machine] hold = \"none\")")
     else:
-        print("  gaming hold: ok")
+        try:
+            gaming_hold.require()
+        except gaming_hold.GamingNotHeld as e:
+            print(f"  gaming hold: refuses: {e}")
+        else:
+            print("  gaming hold: ok")
+    try:
+        runner.Machine().require_power()
+    except runner.OnBattery as e:
+        print(f"  power: refuses: {e}")
+    else:
+        print("  power: ok")
     if a.queue_item is None and runqueue.working(root):
         print("  queue: refuses: `gamekit queue work` is working; `gamekit queue add` queues this run")
     elif runner.run_busy(root):
@@ -129,6 +139,8 @@ def cmd_run(a):
     else:
         sync.require(con, paths.root())
     gaming_hold.require()
+    runner.Machine().require_power()
+    runner.require_stream(sp["stream"][a.stream], paths.root())
     runner.require_client_free(con, paths.root(), sp["stream"][a.stream])
     if a.detach:
         con.close()
@@ -287,7 +299,7 @@ def cmd_dashboard(a):
     port = a.port if a.port is not None else site_config.value("dashboard", "port")
     server = dashboard.make_server(port)
     print(f"gamekit dashboard on http://127.0.0.1:{server.server_port} (database {paths.db_path()}, read-only);"
-          f" from another device: ssh -L {port}:127.0.0.1:{port} desktop", flush=True)
+          f" from another device: ssh -L {port}:127.0.0.1:{port} <this machine>", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -320,7 +332,8 @@ def main(argv=None):
     mg = sub.add_parser("migrate", help="create the database, or bring it to this code's schema (backs it up first)")
     mg.add_argument("--status", action="store_true", help="show the schema and the pending steps; change nothing")
     mg.set_defaults(f=cmd_migrate)
-    r = sub.add_parser("run", help="play a suite's passes and store them (needs `desk on --gaming`)")
+    r = sub.add_parser("run", help="play a suite's passes and store them (on AC; with `desk on --gaming` where "
+                                    "[machine] hold is \"desk\")")
     r.add_argument("-s", "--suite", required=True)
     r.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
     r.add_argument("-t", "--stream", required=True, help="stream profile, e.g. no-stream")
@@ -395,7 +408,7 @@ def main(argv=None):
             steam.GameAlreadyRunning, steam.GameDidNotClose, stream.StreamDidNotOpen, stream.ClientBusy,
             stream.NoRequest, client.DesktopUnreachable, client.DesktopRefused, client.MoonlightFailed,
             client.MoonlightRunning, client.NotAStream, runner.RunBusy, runqueue.QueueError, runqueue.QueueWorking,
-            desk.HoldNotTaken) as e:
+            desk.HoldNotTaken, db.MachineMismatch, runner.OnBattery, stream.StreamNotSetUp) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

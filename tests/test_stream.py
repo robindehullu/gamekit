@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gamekit import cli, client, paths, runner, specs, stream, sync
+from gamekit import cli, client, paths, runner, site_config, specs, stream, sync
 
 from conftest import migrated
 from test_runner import CONFIGS, SUITE, FakeDriver, FakeMachine, start
@@ -322,3 +322,21 @@ def test_the_tests_cannot_reach_a_real_client_or_desktop(repo):
         client.Desktop(repo).gamekit("client", "request", "legion-5pro")
     with pytest.raises(RealDesktopInTest):
         client.HiddenStream("legion-5pro", repo).start([], "2560x1600", "1.2.3.4", "t")
+
+
+def test_a_machine_that_hosts_no_streams_refuses_a_stream_profile(laptop, capsys):
+    con, sp, machine, driver, todo = stream_run(laptop)
+    with pytest.raises(stream.StreamNotSetUp, match=r"hosts no streams \(no \[stream_host\] in site.toml\)"):
+        runner.run(con, laptop, sp, SUITE, PROFILE, todo, machine=machine, play=driver, log=lambda *a: None)
+    assert con.execute("SELECT COUNT(*) FROM run").fetchone()[0] == 0
+    sync.run(con, laptop)
+    assert cli.main(["run", "-s", SUITE, *sum((["-c", c] for c in CONFIGS), []), "-t", PROFILE, "--dry-run"]) == 0
+    assert "  stream: refuses: stream profile moonlight-5pro-1600p-35mbit streams to legion-5pro" in capsys.readouterr().out
+
+
+def test_a_stream_host_refuses_a_client_it_does_not_serve(repo):
+    site = repo / "site.toml"
+    site.write_text(site.read_text().replace('clients = ["legion-5pro"]', 'clients = ["y530"]'))
+    site_config._read.cache_clear()
+    with pytest.raises(stream.StreamNotSetUp, match=r"\[stream_host\] clients in site.toml: y530"):
+        stream.require_set_up(specs.load(repo)["stream"][PROFILE].data)

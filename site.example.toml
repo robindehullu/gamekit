@@ -1,0 +1,52 @@
+# This machine's values. Copy this file to site.toml (which git ignores) and fill it in: every machine keeps its
+# own. Read only by gamekit/site_config.py and checked against specs.SITE, so a missing or misspelt key is an error.
+# A path may start with ~. Sections are roles: keep only those this machine plays (see each section's comment).
+# Every run stores the values it used with its environment, so they need no commit to be traced.
+
+[machine]                               # every machine
+name = "my-laptop"                      # kebab-case, after the device; recorded with every run and its database
+hold = "none"                           # "none": nothing else uses the GPU. "desk": evalkit shares it, and a run needs
+                                        # `desk on --gaming` to hold evalkit's queue (then [gaming_hold] is required)
+cpu_chip = "coretemp"                   # the hwmon chip of the CPU package temperature: coretemp (Intel), k10temp (AMD);
+                                        # `cat /sys/class/hwmon/hwmon*/name` lists them
+cool_to_c = 60                          # a pass starts once the GPU is this cool (it waits at most 45 s)
+wifi_interface = "wlan0"                # optional: its access point is captured per run (`iw dev` lists interfaces)
+# session_env = "~/bin/session-env.sh"  # optional: a script that exports the desktop session's DISPLAY and XAUTHORITY,
+                                        # for runs started over ssh; without it, the run's own session is used
+
+[steam]                                 # every machine
+library = "~/.local/share/Steam"        # the library the benchmarked games are installed in (holds steamapps/)
+console_log = "~/.local/share/Steam/logs/console_log.txt"
+
+[launch_env_files]                      # per game: the env file its Steam launch option sources, through
+                                        # bin/game-wrap.sh: set the launch option to `<repo>/bin/game-wrap.sh <file> %command%`
+horizon_zero_dawn = "~/.config/gamekit/env/horizon_zero_dawn.sh"
+cyberpunk_2077 = "~/.config/gamekit/env/cyberpunk_2077.sh"
+
+[dashboard]                             # every machine
+port = 8003                             # `gamekit dashboard` listens on 127.0.0.1 only
+
+# [gaming_hold]                         # exactly when [machine] hold = "desk"
+# desk = "~/.local/bin/desk"            # `gamekit queue work` calls it to take and release the hold
+# desk_state_dir = "~/.cache/game-mode" # desk writes `on` here when `desk on --gaming` is done
+# evalkit_run_queue = "~/evalkit/data/run-queue.json"   # evalkit's queue; `paused` while desk holds it
+
+# [stream_host]                         # on a machine that streams games to clients (Sunshine)
+# sunshine_address = "192.0.2.10"       # the address the clients' Moonlight connects to
+# sunshine_log = "~/.config/sunshine/sunshine.log"
+# clients = ["my-laptop"]               # the stream profiles' `client` names this machine serves
+
+# [stream_client]                       # on a stream client (Moonlight), which starts stream runs with `gamekit client run`
+# name = "my-laptop"                    # the stream profiles' `client` name of this machine
+# desktop_ssh = "desktop"               # the ssh host (an alias in ~/.ssh/config) of the stream host
+# desktop_checkout = "~/gamekit"        # gamekit's checkout on the stream host
+# moonlight = "flatpak run --nosocket=wayland --socket=x11 --env=SDL_VIDEODRIVER=x11 --env=QT_QPA_PLATFORM=xcb com.moonlight_stream.Moonlight"
+# moonlight_version = "flatpak info com.moonlight_stream.Moonlight"   # its output is stored with each stream pass
+# xwayland_display = ":9"               # the hidden window's own X display
+# wifi_interface = "wlan0"              # its access point is stored with each stream pass
+
+# [history]                             # where the results of the scripts before gamekit are (`gamekit import-history`)
+# bench = "~/bench"                     # the folders imports/<source>.yaml names are under it
+# access_points = [                     # the access points [machine] wifi_interface was on, each from its time on
+#   {from = "2026-01-01 00:00:00", bssid = "02:00:00:00:00:01", name = "strong"},
+# ]

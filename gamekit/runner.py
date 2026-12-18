@@ -9,15 +9,20 @@ A run is one suite x one config per game x one stream profile. `run` writes:
   frames  the measured frame times, data/frames/<run id>/<scenario>-rep<rep>.json, with their sha256 in the pass row
   metric  the pass's metrics at this code's metrics version (gamekit/recompute.py)
 
-Before each pass, `run` checks that `desk on --gaming` still holds evalkit's queue (the pass refuses otherwise) and
-lets the GPU cool to COOL_TO_C, for at most COOL_MAX_SECONDS (the old Horizon script's rule). During the pass the
+The run row records the machine ([machine] name in site.toml). Before the run row and before each pass, `run`
+checks that a machine with a battery runs on AC (OnBattery: a pass on battery measures the battery); before each pass
+it checks the gaming hold on a machine that has one ([machine] hold = "desk": `desk on --gaming` must still hold
+evalkit's queue), and lets the GPU cool to [machine] cool_to_c, for at most COOL_MAX_SECONDS (the old Horizon script's
+rule). During the pass the
 hardware sampler runs; the pass keeps its summary and its samples over the measured seconds. The GPU's processes are
 read before the launch and after the close, so another program on the GPU shows in the pass (other_load_json).
 
 A pass that played can still be invalid; it is stored with the reason, never left out:
   - a readout check of its config did not run (DESIGN.md, "Prove the setting is active");
   - fewer frames than metrics.MIN_FRAMES (no metric row);
-  - no hardware readings for the measured seconds (the sampler stopped, or has no sample there).
+  - no hardware readings for the measured seconds (the sampler stopped, or has no sample there);
+  - the NVIDIA GPU was under MIN_GPU_UTIL_PCT busy over the measured seconds: the game rendered elsewhere (a hybrid
+    laptop's integrated GPU), which the frame times do not show.
 
 A stream profile with a client makes every pass a stream pass (gamekit/stream.py, DESIGN.md "Stream runs"): after
 the cool-down the run asks the client to open the stream and waits for the session in Sunshine's log, the driver
@@ -25,7 +30,7 @@ plays, and the run asks the client to close it; the pass stores the stream's acc
 that did not hold makes it invalid. A stream that does not open is the pass's error and ends the run, like a driver
 failure. One stream run per client at a time (stream.ClientBusy, checked before the run row is written).
 
-One run at a time on the desktop, from the queue or not: a run holds RUN_LOCK from its checks to its end (RunBusy).
+One run at a time on a machine, from the queue or not: a run holds RUN_LOCK from its checks to its end (RunBusy).
 """
 import contextlib
 import fcntl
@@ -38,10 +43,10 @@ from hardware_readings import readings
 from hardware_readings.sampler import NoSamples, Sampler
 
 from . import code_state, db, drivers, environment, frames, gaming_hold, metrics, recompute, site_config, steam
-from .stream import Link, Mailbox, StreamDidNotOpen
+from .stream import Link, Mailbox, StreamDidNotOpen, StreamNotSetUp, require_set_up
 
-COOL_TO_C = 60              # GPU temperature a pass starts at, as the old Horizon script waited for
-COOL_MAX_SECONDS = 45       # it waits no longer: the temperature at the start is in the pass's notes
+COOL_MAX_SECONDS = 45       # it waits no longer for [machine] cool_to_c: the temperature at the start is in the notes
+MIN_GPU_UTIL_PCT = 10       # a game that renders on the NVIDIA GPU keeps it busier than this, even capped at 60 fps
 COOL_POLL_SECONDS = 3
 
 PASS_FAILURES = (drivers.PassFailed, steam.GameAlreadyRunning, steam.GameDidNotClose, StreamDidNotOpen)
@@ -49,7 +54,21 @@ RUN_LOCK = Path("data") / "run.lock"
 
 
 class RunBusy(RuntimeError):
-    """Another run is playing on this desktop: two runs would share the GPU and the screen."""
+    """Another run is playing on this machine: two runs would share the GPU and the screen."""
+
+
+class OnBattery(RuntimeError):
+    """The machine runs on its battery: a laptop throttles then, so a pass would measure the battery."""
+
+
+def require_ac(power: dict | None) -> None:
+    """OnBattery when the power state (readings.power_state) says the machine runs on its battery: no wall supply is
+    online, or none says and a battery discharges. A machine without supplies (a desktop: None) is on AC."""
+    if power is None:
+        return
+    discharging = any(b["status"] == "Discharging" for b in power["batteries"])
+    if power["ac_online"] is False or (power["ac_online"] is None and discharging):
+        raise OnBattery("this machine runs on its battery: plug it in (a pass on battery measures the battery)")
 
 
 @contextlib.contextmanager
@@ -61,7 +80,7 @@ def one_run(root: Path):
         try:
             fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RunBusy("another `gamekit run` is playing on this desktop; wait for it to end") from None
+            raise RunBusy("another `gamekit run` is playing on this machine; wait for it to end") from None
         yield
 
 
@@ -81,21 +100,24 @@ def run_busy(root: Path) -> bool:
 
 def require_no_run(root: Path) -> None:
     if run_busy(root):
-        raise RunBusy("another `gamekit run` is playing on this desktop; wait for it to end")
+        raise RunBusy("another `gamekit run` is playing on this machine; wait for it to end")
 
 
 class Machine:
-    """The desktop as `run` sees it: the gaming hold, the environment, the hardware sampler, the GPU's temperature
-    and processes, and the clock. Tests pass a fake with the same methods."""
+    """This machine as `run` sees it: the gaming hold, the power, the environment, the hardware sampler, the GPU's
+    temperature and processes, and the clock. Tests pass a fake with the same methods."""
 
     def require_hold(self) -> None:
         gaming_hold.require()
+
+    def require_power(self) -> None:
+        require_ac(readings.power_state())
 
     def environment(self, games: dict[str, dict]) -> dict:
         return environment.capture(games)
 
     def sampler(self) -> Sampler:
-        return Sampler(cpu_chip=site_config.value("host", "cpu_chip"))
+        return Sampler(cpu_chip=site_config.value("machine", "cpu_chip"))
 
     def gpu_temp_c(self) -> float:
         return readings.gpu_load_sample()["temp_c"]
@@ -106,7 +128,7 @@ class Machine:
                                                      for pid, typ, name, mib in procs]}
 
     def sunshine_log(self) -> str:
-        return site_config.path("host", "sunshine_log").read_text(errors="ignore")
+        return site_config.path("stream_host", "sunshine_log").read_text(errors="ignore")   # a stream host only
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
@@ -120,20 +142,29 @@ def run_status(con, run_id: int) -> str | None:
     return row[0] if row else None
 
 
+def require_stream(profile, root: Path) -> None:
+    """StreamNotSetUp when the profile opens a stream this machine is not set up to host."""
+    try:
+        require_set_up(profile.data, root)
+    except StreamNotSetUp as e:
+        raise StreamNotSetUp(f"stream profile {profile.name} {str(e).removeprefix('stream profile ')}") from None
+
+
 def require_client_free(con, root: Path, profile) -> None:
     """stream.ClientBusy when the stream profile's client serves a run that is still running."""
     if profile.data["client"] is not None:
         Mailbox(root, profile.data["client"]).require_free(lambda r: run_status(con, r))
 
 
-def cool_down(machine) -> dict:
-    """Wait until the GPU is at COOL_TO_C or COOL_MAX_SECONDS have passed; what it waited and the temperature."""
+def cool_down(machine, to_c: float) -> dict:
+    """Wait until the GPU is at to_c ([machine] cool_to_c) or COOL_MAX_SECONDS have passed; what it waited and the
+    temperature."""
     t0 = machine.clock()
     temp = machine.gpu_temp_c()
-    while temp > COOL_TO_C and machine.clock() - t0 < COOL_MAX_SECONDS:
+    while temp > to_c and machine.clock() - t0 < COOL_MAX_SECONDS:
         machine.sleep(COOL_POLL_SECONDS)
         temp = machine.gpu_temp_c()
-    return {"waited_seconds": round(machine.clock() - t0, 1), "gpu_temp_c": temp, "cool": temp <= COOL_TO_C}
+    return {"waited_seconds": round(machine.clock() - t0, 1), "gpu_temp_c": temp, "cool": temp <= to_c}
 
 
 def run(con, root: Path, sp: dict, suite: str, stream: str, passes: list[dict], machine=None, play=None,
@@ -150,7 +181,9 @@ def _run(con, root, sp, suite, stream, passes, machine, play, log, on_start) -> 
     machine = machine or Machine()
     play = play or drivers.play
     profile = sp["stream"][stream]
+    require_stream(profile, root)
     require_client_free(con, root, profile)
+    machine.require_power()
     games = sorted({sp["scenario"][p["scenario"]].data["game"] for p in passes})
     snapshot = machine.environment({g: sp["game"][g].data for g in games})
     code = code_state.code_state()
@@ -160,9 +193,9 @@ def _run(con, root, sp, suite, stream, passes, machine, play, log, on_start) -> 
     env_id = environment.store(con, snapshot)
     run_id = con.execute(
         "INSERT INTO run (suite, suite_version, stream, stream_version, environment_id, git_commit, git_dirty,"
-        " git_diff_sha, started, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')",
+        " git_diff_sha, machine, started, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running')",
         (suite, sp["suite"][suite].version, stream, sp["stream"][stream].version, env_id, code["commit"],
-         code["dirty"], code["diff_sha"], db.now())).lastrowid
+         code["dirty"], code["diff_sha"], site_config.machine(root), db.now())).lastrowid
     con.commit()
     if on_start is not None:
         on_start(run_id)
@@ -173,6 +206,7 @@ def _run(con, root, sp, suite, stream, passes, machine, play, log, on_start) -> 
     try:
         for i, p in enumerate(passes, 1):
             machine.require_hold()
+            machine.require_power()
             _pass(con, root, sp, run_id, p, machine, play, log, f"[{i}/{len(passes)}]", link)
         status = "done"
     except KeyboardInterrupt:
@@ -199,7 +233,7 @@ def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, c
     row = dict(run_id=run_id, scenario=p["scenario"], scenario_version=p["scenario_version"], config=p["config"],
                config_version=p["config_version"], rep=p["rep"], warmup=int(p["warmup"]))
 
-    cool = cool_down(machine)
+    cool = cool_down(machine, site_config.value("machine", "cool_to_c", root))
     log(f"{tag}: GPU at {cool['gpu_temp_c']:.0f} C after {cool['waited_seconds']:.0f} s; "
         + ("opening the stream" if link else "playing"))
     notes = {"cooldown": cool}
@@ -243,6 +277,9 @@ def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, c
         hw = _hardware(sampler, result.wall_start, result.wall_end)
         if hw is None:
             invalid.append("no hardware sample in the measured seconds")
+        elif hw["summary"]["gpu_util"] < MIN_GPU_UTIL_PCT:
+            invalid.append(f"the NVIDIA GPU was {hw['summary']['gpu_util']}% busy over the measured seconds (under "
+                           f"{MIN_GPU_UTIL_PCT}%): the game did not render on it")
     after = machine.gpu_processes()
     stream_json = None
     if link:

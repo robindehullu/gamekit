@@ -22,7 +22,7 @@ import yaml
 
 from PIL import Image, UnidentifiedImageError
 
-from . import drivers, paths, site_config, vinput
+from . import drivers, paths, vinput
 
 FRAME_SOURCES = ("mangohud", "game_csv")
 END_KINDS = ("results_file", "vram_drop")
@@ -329,7 +329,7 @@ def _stream_client(v, where, errs):
 
 STREAM = Obj({
     "description": Str(),
-    "client": Either(Null(), Str(), expected="a client of site.toml, or empty for no stream"),
+    "client": Either(Null(), Str(), expected="a client's name, or empty for no stream"),
     "resolution": Str(pattern=r"[1-9]\d*x[1-9]\d*"),
     "fps": Int(min=1),
     "bitrate_kbps": Int(min=1),
@@ -366,7 +366,7 @@ STREAM_REPORT = Obj({                       # what the client's own log of the t
 
 IMPORT_STREAM = Obj({                       # a stream profile as the old notes record it: what is not known is left out
     "description": Str(),
-    "client": Either(Null(), Str(), expected="a client of site.toml, or empty for no stream"),
+    "client": Either(Null(), Str(), expected="a client's name, or empty for no stream"),
     "resolution": Str(pattern=r"[1-9]\d*x[1-9]\d*"),
     "fps": Int(min=1),
     "bitrate_kbps": Int(min=1),
@@ -406,12 +406,64 @@ IMPORT_DESKTOP = Obj({
     "description": Str(),
     "gpu_driver": Str(),
     "proton": Str(),                        # the Proton version both games ran on
-    "wifi": List(Obj({                      # access points wifi0 was associated with, from the kernel journal
-        "from": Str(pattern=r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"),
-        "bssid": Str(pattern=r"([0-9a-f]{2}:){5}[0-9a-f]{2}"),
-        "name": Str(),
-    }, required=("from", "bssid", "name")), min=1),
-}, required=("description", "gpu_driver", "proton", "wifi"))
+}, required=("description", "gpu_driver", "proton"))   # the access points are this machine's: site.toml [history]
+
+
+# ---------- site.toml: this machine's values (read by gamekit/site_config.py) ----------
+
+ACCESS_POINT = Obj({                        # an access point [machine] wifi_interface was associated with
+    "from": Str(pattern=r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d"),   # it holds from this time until the next entry's
+    "bssid": Str(pattern=r"([0-9a-f]{2}:){5}[0-9a-f]{2}"),
+    "name": Str(),
+}, required=("from", "bssid", "name"))
+
+
+def _site_hold(v, where, errs):
+    hold = v.get("machine", {}).get("hold") if isinstance(v.get("machine"), dict) else None
+    if hold == "desk" and "gaming_hold" not in v:
+        errs.append(f"{where}: [machine] hold = \"desk\" needs a [gaming_hold] section")
+    elif hold == "none" and "gaming_hold" in v:
+        errs.append(f"{where}: [gaming_hold] is set but [machine] hold is \"none\": set hold = \"desk\" or remove it")
+
+
+SITE = Obj({
+    "machine": Obj({
+        "name": Str(pattern=KEBAB.pattern),     # recorded with every run: desktop, legion-5pro
+        "hold": Enum("desk", "none"),           # desk: `desk on --gaming` must hold evalkit's queue; none: no one shares the GPU
+        "cpu_chip": Str(),                      # the hwmon chip of the CPU package temperature (coretemp, k10temp)
+        "cool_to_c": Num(min=0),                # the GPU temperature a pass starts at (it waits at most runner.COOL_MAX_SECONDS)
+        "wifi_interface": Str(),                # optional: its access point is captured per run
+        "session_env": Str(),                   # optional: a script that exports the desktop session's DISPLAY and
+                                                # XAUTHORITY, for a run started over ssh; without it, this process's own
+    }, required=("name", "hold", "cpu_chip", "cool_to_c")),
+    "steam": Obj({"library": Str(), "console_log": Str()}, required=("library", "console_log")),
+    "launch_env_files": Map(Str(), keys=Str(pattern=SNAKE.pattern)),   # game: the env file its launch option sources
+    "gaming_hold": Obj({
+        "desk": Str(),                          # `gamekit queue work` calls it to take and release the hold
+        "desk_state_dir": Str(),                # desk writes `on` here when `desk on --gaming` is done
+        "evalkit_run_queue": Str(),             # evalkit's queue file; `paused` while desk holds it
+    }, required=("desk", "desk_state_dir", "evalkit_run_queue")),
+    "stream_host": Obj({
+        "sunshine_address": Str(),              # the address a client's Moonlight connects to
+        "sunshine_log": Str(),                  # Sunshine's account of each stream session
+        "clients": List(Str(pattern=KEBAB.pattern), min=1),   # the stream profiles' `client` names it serves
+    }, required=("sunshine_address", "sunshine_log", "clients")),
+    "stream_client": Obj({
+        "name": Str(pattern=KEBAB.pattern),     # the stream profiles' `client` name of this machine
+        "desktop_ssh": Str(),                   # the ssh host (an alias in ~/.ssh/config) of the stream host
+        "desktop_checkout": Str(),              # gamekit's checkout there, where the SSH calls run
+        "moonlight": Str(),                     # the command that runs Moonlight as an X11 program
+        "moonlight_version": Str(),             # a command whose output is stored with each stream pass
+        "xwayland_display": Str(pattern=r":\d+"),   # the hidden window's own X display
+        "wifi_interface": Str(),                # its access point is stored with each stream pass
+    }, required=("name", "desktop_ssh", "desktop_checkout", "moonlight", "moonlight_version", "xwayland_display",
+                 "wifi_interface")),
+    "dashboard": Obj({"port": Int(min=1)}, required=("port",)),        # `gamekit dashboard` on 127.0.0.1
+    "history": Obj({                            # the results of the scripts before gamekit (`gamekit import-history`)
+        "bench": Str(),                         # the folders imports/<source>.yaml names are under it
+        "access_points": List(ACCESS_POINT, min=1),
+    }, required=("bench", "access_points")),
+}, required=("machine", "steam", "dashboard"), extra_check=_site_hold)
 
 
 # ---------- loading and versions ----------
@@ -548,13 +600,11 @@ def lint(specs: dict[str, dict[str, Spec]], root: Path | None = None) -> list[st
                     json.loads(p.read_text())
                 except ValueError as e:
                     err.append(f"config {c.name}: {preset} is not JSON ({e})")
-    known_clients = site_config.clients(root)
     for t in streams.values():
         if not KEBAB.match(t.name):
             err.append(f"stream {t.name}: name must be kebab-case")
-        if t.data["client"] is not None and t.data["client"] not in known_clients:
-            err.append(f"stream {t.name}: client '{t.data['client']}' is not in site.toml "
-                       f"([clients.<name>]: {', '.join(known_clients) or 'none'})")
+        if t.data["client"] is not None and not KEBAB.match(t.data["client"]):
+            err.append(f"stream {t.name}: client '{t.data['client']}' must be kebab-case")
     for u in suites.values():
         if not KEBAB.match(u.name):
             err.append(f"suite {u.name}: name must be kebab-case")

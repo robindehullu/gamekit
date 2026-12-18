@@ -14,16 +14,15 @@ What the fingerprint covers, by part:
   configs    configs/*.yaml, and every file under presets/ and readouts/ (a config's version hashes the files it names)
   streams    streams/*.yaml
   suites     suites/*.yaml
-  site       the client names in site.toml (lint checks a stream's client against them)
   code       the gamekit modules whose rules decide what a sync writes (CODE)
 """
 import hashlib
 import json
 from pathlib import Path
 
-from . import db, paths, site_config, specs
+from . import db, paths, specs
 
-PARTS = ("games", "scenarios", "configs", "streams", "suites", "site", "code")
+PARTS = ("games", "scenarios", "configs", "streams", "suites", "code")
 CODE = ("specs.py", "sync.py", "drivers/__init__.py")
 SKIP = {"__pycache__", ".pytest_cache"}
 
@@ -59,7 +58,6 @@ def fingerprint(root: Path) -> dict:
         "configs": _tree(root, "configs/*.yaml", "presets/**/*", "readouts/**/*"),
         "streams": _tree(root, "streams/*.yaml"),
         "suites": _tree(root, "suites/*.yaml"),
-        "site": _sha(json.dumps(site_config.clients(root)).encode()),
         "code": _sha(json.dumps([(n, _sha((code / n).read_bytes())) for n in CODE]).encode()),
     }
 

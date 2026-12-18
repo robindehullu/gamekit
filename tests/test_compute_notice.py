@@ -1,23 +1,17 @@
-"""The compute notice on top of the dashboard (DESIGN.md, "Standalone from evalkit"): the gaming hold, when site.toml
-names evalkit's queue, and the processes on the GPU, read through a fake: no test runs nvidia-smi."""
+"""The compute notice on top of the dashboard (DESIGN.md, "Standalone from evalkit"): the gaming hold, on a machine
+that has one ([machine] hold = "desk"), and the processes on the GPU, read through a fake: no test runs nvidia-smi."""
 import json
 import subprocess
 import threading
 
 import pytest
 
-from gamekit import dashboard, paths, site_config, views
+from gamekit import dashboard, paths, views
 
 from test_dashboard import get
 from test_gaming_hold import desk  # noqa: F401  (a fixture)
 
 PROCS = (1234, [(10, "G", "Xorg", 300), (22, "C", "llama-server", 18000), (31, "C+G", "sunshine", 150)])
-
-
-def drop_queue_from_site_toml(repo):
-    site = repo / "site.toml"
-    site.write_text("\n".join(x for x in site.read_text().splitlines() if not x.startswith("evalkit_run_queue =")))
-    site_config._read.cache_clear()
 
 
 def test_held_with_the_gpu_processes_largest_first(desk, repo):
@@ -35,9 +29,8 @@ def test_not_held_says_why(desk, repo):
     assert hold["held"] is False and "7 are running" in hold["why"]
 
 
-def test_without_evalkits_queue_in_site_toml_the_hold_is_left_out(desk, repo):
-    drop_queue_from_site_toml(repo)
-    notice = views.compute_notice(repo, lambda: (0, []))
+def test_on_a_machine_without_a_hold_the_hold_is_left_out(laptop):
+    notice = views.compute_notice(laptop, lambda: (0, []))
     assert notice["hold"] is None and notice["gpu"] == {"vram_used_mib": 0, "processes": []}
 
 

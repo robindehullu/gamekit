@@ -1,7 +1,7 @@
 """Taking and releasing the gaming hold for gamekit's queue by calling `desk` (DESIGN.md, "The queue"). Only
 `gamekit queue work` calls this; `gamekit run` never takes or releases the hold, it checks it (gamekit/gaming_hold.py).
 
-`desk on --gaming` ([host] desk in site.toml) holds evalkit's queue, waits for its running suite to finish (never
+`desk on --gaming` ([gaming_hold] desk in site.toml) holds evalkit's queue, waits for its running suite to finish (never
 --now), unloads the models and starts Steam. When the desktop session is not up it needs sudo; the call has no
 terminal (its own session, stdin closed), so sudo cannot ask and desk fails instead: the queue never types a password.
 `desk off --gaming` closes Steam and resumes only what desk itself held.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import gaming_hold, site_config, steam
 
-TOOK, WAS_HELD = "took", "was held"
+TOOK, WAS_HELD, NOT_NEEDED = "took", "was held", "not needed"
 
 
 class HoldNotTaken(RuntimeError):
@@ -32,7 +32,7 @@ class Desk:
     def call(self, args: list[str], out: Path) -> int:
         """Run `desk <args>` with no terminal, its output appended to out; its exit code. Ctrl-C stops it too."""
         with open(out, "a") as f:
-            p = subprocess.Popen([str(site_config.path("host", "desk")), *args], stdin=subprocess.DEVNULL, stdout=f,
+            p = subprocess.Popen([str(site_config.path("gaming_hold", "desk")), *args], stdin=subprocess.DEVNULL, stdout=f,
                                  stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 return p.wait()
@@ -44,7 +44,11 @@ class Desk:
 
 def take(desk, out: Path, log=print) -> str:
     """Make sure the hold holds: TOOK when this call took it with `desk on --gaming`, WAS_HELD when it held already.
+    NOT_NEEDED on a machine without a hold ([machine] hold = "none"): desk is not called.
     HoldNotTaken when desk fails or the hold still does not hold after it; what desk held is released again then."""
+    if not gaming_hold.configured():
+        log("gaming hold: none on this machine ([machine] hold = \"none\")")
+        return NOT_NEEDED
     if gaming_hold.why_not_held() is None:
         log("gaming hold: held already (by hand); the queue leaves it held when it is done")
         return WAS_HELD
@@ -76,7 +80,7 @@ def _undo(desk, out: Path, log) -> None:
 
 def running_games() -> list[int]:
     """The app ids Steam's console log lists as running (steam.game_running)."""
-    log = site_config.path("host", "steam_console_log").read_text(errors="ignore")
+    log = site_config.path("steam", "console_log").read_text(errors="ignore")
     return sorted({int(app) for _, app in steam.EVENT.findall(log) if steam.game_running(log, int(app))})
 
 

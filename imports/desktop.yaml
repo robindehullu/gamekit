@@ -1,14 +1,6 @@
 description: >-
-  What the desktop ran on before gamekit recorded it per run. Driver and Proton from ~/bench/hzd/README.md and the
-  shared note project-game-streaming ("driver 615 -> 620.73.04, Proton Experimental 20261027 -> 20261209"); the
-  access points from the kernel journal (`journalctl _TRANSPORT=kernel | grep 'wifi0: associate'`), named as the
-  shared note fix-desktop-wifi-access-point names them.
+  What the desktop ran on before gamekit recorded it per run. Driver and Proton from the Horizon notes ("driver 615 ->
+  620.73.04, Proton Experimental 20261027 -> 20261209"). The access points of the time are this machine's own and stay
+  out of git: site.toml, [history] access_points.
 gpu_driver: "620.73.04"
 proton: "Proton Experimental 11.0-20261209"
-wifi:                               # each entry holds from its time until the next one
-  - {from: "2026-12-14 10:53:37", bssid: "02:00:00:00:00:aa", name: strong}
-  - {from: "2026-12-15 08:44:34", bssid: "02:00:00:00:00:aa", name: strong}
-  - {from: "2026-12-16 09:38:27", bssid: "02:00:00:00:00:bb", name: weak}
-  - {from: "2026-12-16 21:18:56", bssid: "02:00:00:00:00:aa", name: strong}
-  # 2026-12-17 16:15:04: three tries on the weak one, none associated
-  - {from: "2026-12-17 16:15:25", bssid: "02:00:00:00:00:aa", name: strong}

@@ -7,7 +7,8 @@ A source is a folder of old results under [history] bench in site.toml, and a ta
 profile each old label goes, what the notes of the time say about it (an invalid pass and why, Moonlight's numbers
 from the client's own log), and why a file is left out. Every result file of the folder is either in the table's
 `runs` or matched by its `skip`, so nothing is left out unseen. `imports/desktop.yaml` (specs.IMPORT_DESKTOP) holds
-what the desktop ran on then: the driver, Proton, and the access point by time (kernel journal).
+what the desktop ran on then: the driver and Proton. The access point by time (kernel journal) is this machine's own
+and stays out of git: site.toml, [history] access_points.
 
 Everything else comes from the files, by the reader the table names:
   hzd_bench      ~/bench/bin/hzd-bench.py: runs/<label>.json, runs/<label>-<i>.frames.json (the measured 175 s),
@@ -25,7 +26,7 @@ A metric is never copied from an old file: the frames are stored (gamekit/frames
 this code's metrics (gamekit/recompute.py). The old script's own numbers are kept in the pass's notes for reference.
 
 A pass is checked like a pass `run` plays, and stored with its reason when it fails:
-  - Sunshine's log (every rotated file of [host] sunshine_log) is the desktop's account of the stream. Where it
+  - Sunshine's log (every rotated file of [stream_host] sunshine_log) is the desktop's account of the stream. Where it
     reaches back to a pass: a pass of a stream run with no session over its measured seconds is invalid, and so is a
     pass of a no-stream run with a session open at any moment of them. Where it does not, the table's word stands
     and the pass says so.
@@ -357,14 +358,14 @@ def _sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def access_point(desktop: dict, t: float) -> dict:
-    """The entry of desktop.yaml's `wifi` that was current at time t."""
+def access_point(points: list[dict], t: float) -> dict:
+    """The entry of site.toml's [history] access_points that was current at time t."""
     current = None
-    for w in desktop["wifi"]:
+    for w in points:
         if datetime.strptime(w["from"], "%Y-%m-%d %H:%M:%S").timestamp() <= t:
             current = w
     if current is None:
-        raise ImportTableError(f"{TABLES}/{DESKTOP}.yaml: no access point known before {_local(t)}")
+        raise ImportTableError(f"site.toml [history] access_points: none known before {_local(t)}")
     return current
 
 
@@ -405,11 +406,11 @@ def plan(root: Path, source: str, done: set[str]) -> tuple[list[Plan], dict[str,
 
     scenario = sp["scenario"][t["scenario"]]
     game = scenario.data["game"]
-    logs = SunshineLogs(site_config.path("host", "sunshine_log", root))
+    logs = SunshineLogs(site_config.path("stream_host", "sunshine_log", root))
     hzd_logs = MangoHudLogs(folder / "logs") if t["reader"] == "hzd_bench" else None
     results = None
     if t["reader"] != "hzd_bench":
-        results = ResultsFolders(site_config.path("host", "steam_library", root) / scenario.data["results_dir"])
+        results = ResultsFolders(site_config.path("steam", "library", root) / scenario.data["results_dir"])
     code = code_state.code_state()
 
     suite_spec = {"description": t["description"], "folder": t["folder"], "reader": t["reader"]}
@@ -452,9 +453,10 @@ def plan(root: Path, source: str, done: set[str]) -> tuple[list[Plan], dict[str,
                 ("stream", entry["stream"], versions["stream"], stream_spec)]
 
         start = min(p.wall_start for p in old.passes)
-        ap = access_point(desktop, start)
+        ap = access_point(site_config.value("history", "access_points", root), start)
         env_snapshot = {
-            "imported": f"{TABLES}/{DESKTOP}.yaml and {TABLES}/{source}.yaml; null: not recorded at the time",
+            "imported": (f"{TABLES}/{DESKTOP}.yaml, {TABLES}/{source}.yaml and site.toml [history] access_points;"
+                         " null: not recorded at the time"),
             "gpu": {"driver": desktop["gpu_driver"]}, "kernel": None, "mangohud": None,
             "wifi_bssid": ap["bssid"], "hardware_readings": None,
             "games": {game: {"steam_build_id": None, "proton": desktop["proton"],
@@ -566,11 +568,11 @@ def _write_one(con, root: Path, pl: Plan, bench: Path, written: list[Path]) -> i
     r = pl.run
     run_id = con.execute(
         "INSERT INTO run (suite, suite_version, stream, stream_version, environment_id, git_commit, git_dirty,"
-        " git_diff_sha, provenance, imported_from, started, ended, status, error)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " git_diff_sha, provenance, imported_from, machine, started, ended, status, error)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (r["suite"], r["suite_version"], r["stream"], r["stream_version"], env_id, r["git_commit"], r["git_dirty"],
-         r["git_diff_sha"], r["provenance"], r["imported_from"], r["started"], r["ended"], r["status"],
-         r["error"])).lastrowid
+         r["git_diff_sha"], r["provenance"], r["imported_from"], site_config.machine(root), r["started"], r["ended"],
+         r["status"], r["error"])).lastrowid
     run_dir = root / "data" / "runs" / str(run_id)
     for d in (run_dir, root / "data" / "frames" / str(run_id)):
         if d.exists():

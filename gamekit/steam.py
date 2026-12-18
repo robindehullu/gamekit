@@ -36,7 +36,7 @@ class Desktop:
             subprocess.run(["pkill", "-KILL", "-f", p], check=False)     # exit 1 = nothing matched
 
     def steam_log(self) -> str:
-        return site_config.path("host", "steam_console_log").read_text(errors="ignore")
+        return site_config.path("steam", "console_log").read_text(errors="ignore")
 
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)

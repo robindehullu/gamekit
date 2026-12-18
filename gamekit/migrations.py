@@ -236,4 +236,25 @@ def _imported_from(con):
     return n
 
 
+# ---------- step 5: which machine ----------
+
+@step(5, "run.machine and meta.machine: the machine a run was played on, and the database's own")
+def _machine(con):
+    """run.machine: [machine] name of the site.toml where the run was played (or imported); runs from different
+    machines are never averaged together. meta.machine: the machine the database belongs to; db.connect refuses it
+    on another one (db.MachineMismatch), so a copied data/ folder never mixes machines. A database is kept on the
+    machine that made it, so the runs from before this step are that machine's: they get site.toml's name now."""
+    from . import site_config
+    name = site_config.machine()
+    n = {}
+    if "machine" not in {r[1] for r in con.execute("PRAGMA table_info(run)")}:
+        con.execute("ALTER TABLE run ADD COLUMN machine TEXT")
+        n["columns added"] = 1
+        n["runs named"] = con.execute("UPDATE run SET machine = ? WHERE machine IS NULL", (name,)).rowcount
+    if db.machine(con) is None:
+        con.execute("INSERT INTO meta VALUES ('machine', ?)", (name,))
+        n["machine named"] = 1
+    return n
+
+
 LATEST = max(STEPS)

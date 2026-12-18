@@ -1,4 +1,4 @@
-description: Cyberpunk 2077 (Steam), run through Proton on the desktop
+description: Cyberpunk 2077 (Steam), run through Proton
 steam_app_id: 1091500
 process: Cyberpunk2077.exe
 close_processes: [Cyberpunk2077.exe, REDprelauncher, CrashReporter]   # what is killed when a pass ends

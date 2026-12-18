@@ -1,0 +1,17 @@
+# A laptop for the tests: no gaming hold, no streams, no Wi-Fi interface named. @TMP@ is the test's folder.
+[machine]
+name = "laptop"
+hold = "none"
+cpu_chip = "k10temp"
+cool_to_c = 70
+
+[steam]
+library = "@TMP@/machine/steam_library"
+console_log = "@TMP@/machine/steam_console_log"
+
+[launch_env_files]
+horizon_zero_dawn = "@TMP@/machine/horizon_zero_dawn"
+cyberpunk_2077 = "@TMP@/machine/cyberpunk_2077"
+
+[dashboard]
+port = 8003

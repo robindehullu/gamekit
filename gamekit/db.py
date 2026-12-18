@@ -23,6 +23,10 @@ class SchemaMismatch(RuntimeError):
         super().__init__(msg)
 
 
+class MachineMismatch(RuntimeError):
+    """The database belongs to another machine (meta.machine) than this site.toml's [machine] name."""
+
+
 def now() -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -33,6 +37,14 @@ def schema_version(con) -> int:
         return 0
     row = con.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
     return int(row[0]) if row else 0
+
+
+def machine(con) -> str | None:
+    """meta.machine, the machine the database belongs to; None before migration step 5."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'").fetchone():
+        return None
+    row = con.execute("SELECT value FROM meta WHERE key = 'machine'").fetchone()
+    return row[0] if row else None
 
 
 def open_raw(path: Path) -> sqlite3.Connection:
@@ -50,8 +62,9 @@ def connect(path: Path, readonly: bool = False, behind_ok: bool = False) -> sqli
 
     readonly: open the file read-only (`mode=ro`), for commands that only read. A database behind this code's schema
     raises SchemaMismatch, unless it is opened read-only with behind_ok (a dry run that shows what a command would do
-    once migrated, and reads only tables every schema has); one ahead of it is refused for writing only."""
-    from . import migrations
+    once migrated, and reads only tables every schema has); one ahead of it is refused for writing only.
+    A database of another machine than site.toml's [machine] name raises MachineMismatch."""
+    from . import migrations, site_config
     want = migrations.LATEST
     if not path.exists():
         raise SchemaMismatch(path, 0, want)
@@ -63,6 +76,11 @@ def connect(path: Path, readonly: bool = False, behind_ok: bool = False) -> sqli
     if (have < want and not (readonly and behind_ok)) or (have > want and not readonly):
         con.close()
         raise SchemaMismatch(path, have, want)
+    owner, here = machine(con), site_config.machine()
+    if owner is not None and owner != here:
+        con.close()
+        raise MachineMismatch(f"{path} belongs to machine {owner}, and this is {here} ([machine] name in site.toml):"
+                              " each machine keeps its own database")
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     return con
