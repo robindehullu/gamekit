@@ -8,7 +8,7 @@ the stored frame times, never typed in.
 
 Design and concepts: [DESIGN.md](DESIGN.md). Names: [NAMING.md](NAMING.md). Rules for agents: [CLAUDE.md](CLAUDE.md).
 
-## Status (2026-12-17)
+## Status (2026-12-18)
 
 Scaffold. What works now: the spec files, their schemas and checks (`lint`), version hashes (a config's include its
 preset and reference images), the database and its numbered migrations (`migrate`), recording the spec versions
@@ -16,12 +16,12 @@ preset and reference images), the database and its numbered migrations (`migrate
 the code state and the environment snapshot a run records (`environment`), the frame-time metrics (ported from
 `~/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers, and the `cli` driver that plays one
 Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn benchmark pass through its menus,
-and `run`, which plays a suite's passes without a stream and writes the run, its passes, their frame times and
-metrics, and `recompute`, which adds the metrics a new metrics version is missing (all tested against a fake desktop;
-no real run is in the database yet). What does not exist yet: stream runs (`gamekit client run`), the import of the
-old results, and gamekit's own dashboard (standalone: it does not plug into
-evalkit's). Until those are ported, stream runs still go through the old scripts (`cp2077-stream-run.py`, and
-`~/legion-perf-setup/*.sh` on the 5 Pro). See DESIGN.md, "Porting plan".
+and `run`, which plays a suite's passes and writes the run, its passes, their frame times and
+metrics, and `recompute`, which adds the metrics a new metrics version is missing, and stream runs: `gamekit client run` on
+the 5 Pro starts the run on the desktop and opens a fresh hidden Moonlight stream for every pass, which the desktop
+checks in Sunshine's log (all tested against fakes; no real run is in the database yet, and gamekit is not installed
+on the 5 Pro yet). What does not exist yet: the import of the old results, and gamekit's own dashboard (standalone:
+it does not plug into evalkit's). See DESIGN.md, "Porting plan" and "Stream runs".
 
 ## Quick start
 
@@ -39,6 +39,9 @@ uv sync                                   # once; needs ~/bench/hardware-reading
                                           # or the stream profile opens a stream (that run starts on the client)
 .venv/bin/gamekit run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t no-stream
                                           # play and store them; `git status` first: a run records the commit
+# a stream run starts on the client, in a terminal of its desktop session (gamekit checked out there too):
+#   .venv/bin/gamekit client run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit
+.venv/bin/gamekit client request legion-5pro          # what the client's run asks of it now; reads only
 .venv/bin/gamekit recompute [--dry-run]   # add the metric rows a new metrics version is missing, from the stored frames
 .venv/bin/gamekit environment                         # the environment snapshot a run records; reads only
 .venv/bin/gamekit metrics path/to/mangohud.csv          # frame-time metrics of a MangoHud log (or a frames .json)

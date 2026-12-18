@@ -5,6 +5,9 @@
 steam_library = "/mnt/nvme/SteamLibrary"
 steam_console_log = "~/.steam/debian-installation/logs/console_log.txt"
 sunshine_address = "192.0.2.10"      # the desktop on Wi-Fi; no DHCP reservation yet, so it can change
+sunshine_log = "~/.config/sunshine/sunshine.log"   # the desktop's account of each stream session
+ssh_from_clients = "desktop"            # the alias a client's ~/.ssh/config gives the desktop
+checkout = "~/bench/gamekit"            # this repo on the desktop, where a client's SSH calls run gamekit
 wifi_interface = "wifi0"                # its associated BSSID is captured per run
 cpu_chip = "coretemp"                   # the hwmon chip of the CPU package temperature, for the sampler
 desk_state_dir = "~/.cache/game-mode"   # `desk` (~/.local/bin/desk) writes `on` here when `desk on --gaming` is done
@@ -15,6 +18,8 @@ desktop_env = "~/bench/bin/desk-env.sh"  # exports the desktop session's DISPLAY
 horizon_zero_dawn = "~/bench/hzd/env.sh"
 cyberpunk_2077 = "~/bench/cp2077/env.sh"
 
-[clients.legion-5pro]
-ssh = "legion-5pro"                     # alias as seen from the machine that drives the run
-moonlight = "flatpak run com.moonlight_stream.Moonlight"
+[clients.legion-5pro]                   # values of the client itself, read by `gamekit client run` there
+moonlight = "flatpak run --nosocket=wayland --socket=x11 --env=SDL_VIDEODRIVER=x11 --env=QT_QPA_PLATFORM=xcb com.moonlight_stream.Moonlight"
+moonlight_version = "flatpak info com.moonlight_stream.Moonlight"   # its output is stored with each stream pass
+xwayland_display = ":9"                 # the hidden window's own X display (from hidden-stream.sh)
+wifi_interface = "wlp0s20f3"            # its access point is stored with each stream pass

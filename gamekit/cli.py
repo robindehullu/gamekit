@@ -1,11 +1,14 @@
 """The one way in: `gamekit <command>`."""
 import argparse
 import json
+import os
+import subprocess
 import sys
+import time
 from pathlib import Path
 
-from . import (code_state, db, drivers, environment, frames, gaming_hold, metrics, migrations, paths, recompute,
-               runner, site_config, specs, steam, sync)
+from . import (client, code_state, db, drivers, environment, frames, gaming_hold, metrics, migrations, paths, recompute,
+               runner, site_config, specs, steam, stream, sync)
 from .collectors import mangohud, moonlight
 
 
@@ -58,12 +61,7 @@ def dry_run_checks(a, sp):
     """What a real run would check before it plays, each with its result; reads only."""
     path, root = paths.db_path(), paths.root()
     print("checks a real run makes:")
-    try:
-        runner.require_streamless(sp["stream"][a.stream])
-    except runner.StreamNeedsClient as e:
-        print(f"  stream: refuses: {e}")
-    else:
-        print("  stream: ok (none opened)")
+    profile = sp["stream"][a.stream]
     try:
         con = db.connect(path, readonly=True)
     except db.SchemaMismatch as e:
@@ -72,6 +70,16 @@ def dry_run_checks(a, sp):
     else:
         print("  database: ok")
         parts = sync.due(con, root)
+        if profile.data["client"] is None:
+            print("  stream: none opened")
+        else:
+            try:
+                runner.require_client_free(con, root, profile)
+            except stream.ClientBusy as e:
+                print(f"  stream: refuses: {e}")
+            else:
+                print(f"  stream: one per pass on {profile.data['client']}, which must serve it: start the run there "
+                      f"with `gamekit client run`")
         con.close()
     if parts is None:
         print("  sync: not checked (no database to compare with)")
@@ -106,15 +114,79 @@ def cmd_run(a):
     if a.dry_run:
         dry_run_checks(a, sp)
         return 0
-    runner.require_streamless(sp["stream"][a.stream])
     con = db.connect(paths.db_path())
     if a.sync:
         sync.run(con, paths.root())
     else:
         sync.require(con, paths.root())
     gaming_hold.require()
+    runner.require_client_free(con, paths.root(), sp["stream"][a.stream])
+    if a.detach:
+        con.close()
+        return detach(a, sp)
     run_id = runner.run(con, paths.root(), sp, a.suite, a.stream, passes)
     print(f"run {run_id}: done")
+    return 0
+
+
+def detach(a, sp):
+    """Start the run checked above in its own session, so no SSH connection holds it; print where its output goes
+    and the stream's client as JSON (what `gamekit client run` reads)."""
+    root = paths.root()
+    log = root / "data" / "detached" / f"{time.strftime('%Y%m%d-%H%M%S')}-{a.suite}-{a.stream}.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    who = sp["stream"][a.stream].data["client"]
+    if who is not None:
+        box = stream.Mailbox(root, who)
+        (box.dir / "detached.pid").unlink(missing_ok=True)      # an earlier run's: the client would read it as dead
+        box.post({"want": "start", "log": log.relative_to(root).as_posix()})
+    argv = [sys.executable, "-m", "gamekit.cli", "run", "-s", a.suite, *sum((["-c", c] for c in a.config), []),
+            "-t", a.stream]
+    with open(log, "w") as out:
+        child = subprocess.Popen(argv, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                 start_new_session=True)
+    if who is not None:
+        (stream.Mailbox(root, who).dir / "detached.pid").write_text(str(child.pid))
+    print(json.dumps({"client": who, "log": log.relative_to(root).as_posix(), "pid": child.pid}))
+    return 0
+
+
+def cmd_client_run(a):
+    return client.run(a.suite, a.config, a.stream, sync=a.sync)
+
+
+def cmd_client_request(a):
+    """The client's current request as JSON, with its run's status from the database; for `gamekit client run`."""
+    box = stream.Mailbox(paths.root(), a.client)
+    req = box.request()
+    if req.get("want") == "start":
+        pid_file = box.dir / "detached.pid"
+        pid = int(pid_file.read_text()) if pid_file.exists() else None
+        req["alive"] = pid is None or _alive(pid)       # no pid yet: the desktop is starting it
+        if not req["alive"]:
+            lines = (paths.root() / req["log"]).read_text(errors="ignore").splitlines()
+            req["log_tail"] = "\n".join(lines[-20:])
+    elif req.get("run") is not None:
+        con = db.connect(paths.db_path(), readonly=True)
+        row = con.execute("SELECT status, error FROM run WHERE id = ?", (req["run"],)).fetchone()
+        con.close()
+        req["run_status"], req["run_error"] = row if row else (None, None)
+    print(json.dumps(req))
+    return 0
+
+
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def cmd_client_report(a):
+    """Store the client's report (JSON on stdin) for request `seq` of run `run`."""
+    p = stream.Mailbox(paths.root(), a.client).put_report(a.run, a.seq, json.loads(sys.stdin.read()))
+    print(p.relative_to(paths.root()).as_posix())
     return 0
 
 
@@ -171,7 +243,25 @@ def main(argv=None):
     r.add_argument("-t", "--stream", required=True, help="stream profile, e.g. no-stream")
     r.add_argument("--sync", action="store_true", help="sync first when a sync is due (otherwise the run refuses)")
     r.add_argument("--dry-run", action="store_true", help="show the passes and the checks; change nothing")
+    r.add_argument("--detach", action="store_true", help="check, then run in the background with the output in "
+                                                         "data/detached/ (how `gamekit client run` starts a run)")
     r.set_defaults(f=cmd_run)
+    cl = sub.add_parser("client", help="stream runs: run on a client, and the desktop's side of its mailbox")
+    csub = cl.add_subparsers(dest="client_cmd", required=True)
+    cr = csub.add_parser("run", help="on a stream client: start a stream run on the desktop and serve its stream")
+    cr.add_argument("-s", "--suite", required=True)
+    cr.add_argument("-c", "--config", required=True, action="append", help="one per game in the suite")
+    cr.add_argument("-t", "--stream", required=True, help="a stream profile with this client")
+    cr.add_argument("--sync", action="store_true", help="sync on the desktop first when a sync is due")
+    cr.set_defaults(f=cmd_client_run)
+    cq = csub.add_parser("request", help="on the desktop: a client's current stream request, as JSON; reads only")
+    cq.add_argument("client")
+    cq.set_defaults(f=cmd_client_request)
+    cp = csub.add_parser("report", help="on the desktop: store a client's report (JSON on stdin) for a request")
+    cp.add_argument("client")
+    cp.add_argument("run", type=int)
+    cp.add_argument("seq", type=int)
+    cp.set_defaults(f=cmd_client_report)
     rc = sub.add_parser("recompute", help="add the metric rows this code's metrics version is missing, from the "
                                           "stored frame times")
     rc.add_argument("--dry-run", action="store_true", help="count the passes without metrics; change nothing")
@@ -192,8 +282,10 @@ def main(argv=None):
     try:
         return a.f(a)
     except (specs.SpecError, db.SchemaMismatch, migrations.UnfinishedRuns, sync.SyncDue, environment.NotInstalled,
-            gaming_hold.GamingNotHeld, site_config.SiteConfigError, runner.StreamNeedsClient, frames.FramesChanged,
-            drivers.PassFailed, steam.GameAlreadyRunning, steam.GameDidNotClose) as e:
+            gaming_hold.GamingNotHeld, site_config.SiteConfigError, frames.FramesChanged, drivers.PassFailed,
+            steam.GameAlreadyRunning, steam.GameDidNotClose, stream.StreamDidNotOpen, stream.ClientBusy,
+            stream.NoRequest, client.DesktopUnreachable, client.DesktopRefused, client.MoonlightFailed,
+            client.MoonlightRunning, client.NotAStream) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
 

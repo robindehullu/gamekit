@@ -1,0 +1,15 @@
+[2026-12-17 19:20:01.000]: Info: Sunshine version: 2025.924.154138 commit: 86d2a1e5e7ec5c1
+[2026-12-17 19:20:01.100]: Info: Creating encoder [hevc_nvenc]
+[2026-12-17 19:20:21.300]: Info: Display device configuration is disabled. Reverting any active display device configuration.
+[2026-12-17 19:20:21.329]: Info: New streaming session started [active sessions: 1]
+[2026-12-17 19:20:21.375]: Info: CLIENT CONNECTED
+[2026-12-17 19:20:21.400]: Info: Creating encoder [hevc_nvenc]
+[2026-12-17 19:20:21.429]: Info: Streaming bitrate is 26988000
+[2026-12-17 19:22:00.000]: Warning: sendmsg() failed: 11
+[2026-12-17 19:22:01.000]: Warning: sendmsg() failed: 11
+[2026-12-17 19:24:30.000]: Warning: sendmmsg() failed: 105
+[2026-12-17 19:25:20.623]: Info: CLIENT DISCONNECTED
+[2026-12-17 19:29:45.796]: Info: New streaming session started [active sessions: 1]
+[2026-12-17 19:29:45.850]: Info: CLIENT CONNECTED
+[2026-12-17 19:29:45.880]: Info: Creating encoder [h264_nvenc]
+[2026-12-17 19:29:45.914]: Info: Streaming bitrate is 14000000

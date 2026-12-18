@@ -12,6 +12,7 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 .venv/bin/gamekit migrate [--status]
 .venv/bin/gamekit sync
 .venv/bin/gamekit run -s <suite> -c <config> -t <stream> --dry-run
+.venv/bin/gamekit client run -s <suite> -c <config> -t <stream>   # on a stream client, in its desktop session
 .venv/bin/python -m pytest -q tests
 ```
 
@@ -19,6 +20,8 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 
 - evalkit's queue may be running a model. Never start, stop or restart llama-server, llama-swap or the queue worker.
   A game run needs `desk --gaming` (the queue is held and the models unloaded); a run refuses to start otherwise.
+- A stream run opens Moonlight on a client: Sunshine then switches the desktop's sound to its own sink and uses NVENC.
+  Don't open a stream to try something while someone uses the desktop or evalkit's queue runs.
 - Never close a game that is not in a menu, and never let a driver click anything without a screen check first:
   a wrong click can overwrite a save. Back up saves and settings files before changing them; Horizon's settings file
   sits in the Steam Cloud folder and travels to other PCs.
@@ -38,6 +41,9 @@ to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour
 | Reading a MangoHud log | `gamekit/collectors/mangohud.py` |
 | Reading Moonlight's statistics | `gamekit/collectors/moonlight.py` |
 | Reading Cyberpunk's own benchmark results | `gamekit/collectors/cyberpunk.py` |
+| Reading Sunshine's log: its sessions, and the one open over a pass | `gamekit/collectors/sunshine.py` |
+| A stream pass on the desktop: the client's mailbox, Moonlight's arguments from a profile, judging the stream | `gamekit/stream.py` |
+| The client's side of a stream run: SSH calls to the desktop, the hidden Moonlight window, the ping | `gamekit/client.py` |
 | Launching and closing a game through Steam, reading Steam's console log | `gamekit/steam.py` |
 | Writing a game's settings file for a pass (preset, then the config's settings) | `gamekit/game_settings.py` |
 | The env file a Steam launch sources, and MangoHud's logging for a pass | `gamekit/launch_env.py` |

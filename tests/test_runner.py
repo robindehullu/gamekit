@@ -202,15 +202,6 @@ def test_losing_the_gaming_hold_ends_the_run_before_the_next_pass(repo):
     assert con.execute("SELECT status, error FROM run").fetchone()["error"].startswith("GamingNotHeld")
 
 
-def test_a_stream_run_is_refused_before_anything_is_written(repo):
-    con, sp, machine, driver = start(repo)
-    stream = "moonlight-5pro-1600p-35mbit"
-    passes = specs.plan(sp, SUITE, CONFIGS, stream)
-    with pytest.raises(runner.StreamNeedsClient, match="gamekit client run"):
-        runner.run(con, repo, sp, SUITE, stream, passes, machine=machine, play=driver, log=lambda *a: None)
-    assert con.execute("SELECT count(*) FROM run").fetchone()[0] == 0 and not driver.calls
-
-
 @pytest.mark.parametrize("driver_kw, sampler_error, says, has_metric", [
     (dict(notes={"readout_unchecked": ["DLSS indicator shows 310"]}), None,
      "readout checks not run: DLSS indicator shows 310", True),
@@ -280,16 +271,6 @@ def test_cli_recompute_dry_run_changes_nothing(repo, capsys, monkeypatch):
     assert len(recompute.missing(con)) == 1
     assert cli.main(["recompute"]) == 0
     assert "1 metric row(s) added" in capsys.readouterr().out
-
-
-def test_cli_run_dry_run_reports_a_stream_run_it_would_refuse(repo, capsys):
-    migrated(paths.db_path())
-    sync.run(migrated(paths.db_path()), repo, log=lambda *a: None)
-    args = ["run", "-s", SUITE, *sum((["-c", c] for c in CONFIGS), []), "-t", "moonlight-5pro-1600p-35mbit"]
-    assert cli.main(args + ["--dry-run"]) == 0
-    assert "stream: refuses: stream profile moonlight-5pro-1600p-35mbit opens a stream" in capsys.readouterr().out
-    assert cli.main(args) == 1
-    assert "gamekit client run" in capsys.readouterr().err
 
 
 def test_the_tests_cannot_play_a_real_pass(repo):

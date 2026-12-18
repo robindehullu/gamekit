@@ -152,12 +152,12 @@ Rules that came from mistakes (shared note `setup-game-tuning`), built in rather
 - **Host** (desktop): runs the game, the drivers, the sampler and the database.
 - **Client** (Legion 5 Pro today; Y530 and MacBook later): runs Moonlight, in a hidden Xwayland window for
   benchmarks (`~/legion-perf-setup/hidden-stream.sh` today), and returns Moonlight's statistics.
-**Who drives a stream run: the client.** The client runs `gamekit client run ...`: it opens the stream, calls
-`gamekit run` on the desktop over SSH, and when the stream ends sends its Moonlight log to the desktop, which stores
-it with the run. A run without a stream starts on the desktop. Why the client: the desktop cannot reach the clients
-(checked 2026-12-17: `legion-5pro` does not resolve from the desktop, and the desktop has no key for it), and today's
-scripts already work this way, so it needs no new key or fixed address. The database stays on the desktop; a client
-only plays the stream and hands back its log.
+**Who drives a stream run: the client.** The client runs `gamekit client run ...`, which starts `gamekit run` on the
+desktop over SSH and then serves the run's stream requests until it ends (see "Stream runs"). A run without a stream
+starts on the desktop. Why the client: it is the side that can always reach the other (the laptop has a key and an
+alias for the desktop; a MacBook or the Y530 will too), and today's scripts already work this way. Since 2026-12-18
+the desktop also has a key for the 5 Pro (`legion-5pro.local`), used to read its scripts; gamekit does not depend
+on it. The database stays on the desktop; a client only plays the stream and hands back its log.
 
 **How a run gets the GPU: `desk --gaming`, no gamekit queue yet.** evalkit's queue has priority. `gamekit run`
 checks that `desk on --gaming` holds that queue (models unloaded) and refuses to start otherwise; it never takes or
@@ -168,6 +168,57 @@ other's releases. The check (`gamekit/gaming_hold.py`) reads two files and write
 and the models are unloaded) and evalkit's queue file (`[host] evalkit_run_queue`: `paused` true, no item
 `running`). Either missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through
 llama-swap after `desk on --gaming` is not seen.
+
+## Stream runs
+
+A stream profile with a client (`streams/moonlight-*.yaml`) makes `run` open a fresh stream for every pass, warm-ups
+included, and close it after the pass. Why per pass: Moonlight prints its statistics only when a stream ends, so one
+stream per pass gives every pass its own loss and latency, and a stream that dies spoils only its own pass.
+
+**The desktop's run never waits on an SSH session.** The old scripts learned this on the weak access point: an SSH
+connection over a choked Wi-Fi link drops, and a run tied to it dies (`stream-bitrate.sh` started the desktop's job
+detached for that reason). So `gamekit client run` starts the desktop's run detached (`gamekit run --detach`, which
+makes every check first and then leaves the run in its own session, its output in `data/detached/`), and the
+two sides talk through a mailbox on the desktop (`gamekit/stream.py`): the run writes a request
+(`data/client/<client>/request.json`: open, close or end, with the run, a sequence number and Moonlight's arguments,
+built on the desktop from the stream profile, so the profile's version on the desktop decides what the client
+plays), and the client polls it with short SSH calls (`gamekit client request <client>`) and answers with a report
+(`gamekit client report <client> <seq>`). A failed SSH call is tried again; only the client waits on it. One stream
+run per client at a time (`ClientBusy`).
+
+**Per pass:**
+
+1. The run posts `open` and waits for a new session in Sunshine's log (`[host] sunshine_log`,
+   `gamekit/collectors/sunshine.py`), at most `stream.OPEN_SECONDS`. The desktop checks the stream itself; the
+   client's word that it started Moonlight is not proof. No session (or the client reports that Moonlight failed
+   to start): `stream.StreamDidNotOpen`, stored as the pass's error, and the run ends, like a driver failure. The
+   game has not been launched then, so nothing is left running.
+2. The stream settles (`stream.SETTLE_SECONDS`), then the driver plays the pass as without a stream.
+3. The run posts `close`; the client stops Moonlight (SIGTERM, which makes it print its statistics), and reports its
+   log, the `ping` it ran to the desktop during the stream (loss and round trip; Moonlight's block has no received
+   bitrate), and its own state: gamekit commit, Moonlight's version and its access point.
+4. The pass stores in `stream_json`: Sunshine's session over the measured seconds (encoder, bitrate it streamed,
+   failed packet sends inside the window, how long the stream was open before the window), Moonlight's statistics,
+   the ping and the client's state; the Moonlight log is kept as `moonlight-rep<rep>.log` in the pass's folder.
+
+A pass that played with a stream that did not hold is stored with its `invalid_reason`, never left out: no Sunshine
+session over the whole measured window, an encoder other than the profile's codec, no report from the client, no
+Moonlight statistics, a Moonlight decode rate under `stream.MIN_DECODE_FPS` (Sunshine sends at least ~30 fps even
+for a still picture, so fewer frames decoded means they did not arrive: the "0.00% lost but dead" case), or a ping
+that got no answer. Moonlight's statistics cover the whole stream, launch and close included, not only the measured
+seconds; its log counts time from its own start, on the client's clock, so it is not cut to the window. Sunshine's
+failed sends are cut to the window, on the desktop's clock.
+
+**The hidden window** (`gamekit/client.py`, from `hidden-stream.sh`): Xwayland on its own display
+(`[clients.<name>] xwayland_display`, sized to the profile's resolution) and Moonlight in it as an X11 program
+(`moonlight` in `site.toml`), so the stream does not take the laptop's screen. COSMIC shows it as a small
+letterboxed viewer; the stream itself is full size. The client refuses to start while a Moonlight it did not start
+is running, waits for the display before Moonlight starts (the 2026-12-17 22:26 stream failed with "could not
+connect to display :9"), and only stops what it started. `gamekit client run` runs in the client's desktop session
+(a terminal on its screen), since Xwayland needs it.
+
+`stream-bitrate.sh` becomes stream profiles that differ in bitrate, one run each; `hzd-rerun.sh` and
+`acm-stream.sh` (wait for a quiet desktop, note other work) are what `run` does per pass already.
 
 ## Standalone from evalkit
 
@@ -240,12 +291,17 @@ numbers from a sampler that quietly stopped.
    at most 45 s, from the old Horizon script), and a metric row. It checks the gaming hold before every pass. A pass
    the driver could not measure (`drivers.PassFailed`, or Steam refusing to start or close the game) is stored as an
    error and ends the run: a driver that lost the screen must not go on. A pass that played but proves too little
-   (a readout check not run, too few frames, no hardware samples) is stored with its `invalid_reason`. Only runs
-   without a stream start here (`StreamNeedsClient`). The tests cannot reach a real driver, Steam or input device
+   (a readout check not run, too few frames, no hardware samples) is stored with its `invalid_reason`. Runs
+   with a stream are step 5. The tests cannot reach a real driver, Steam or input device
    (`tests/conftest.py`: their `site.toml` points every machine path into the test's folder, and `drivers.play`,
    `steam.Desktop` and `vinput.Input` refuse). Left: other load from processes off the GPU (pytest, `evalkit run`),
    which needs a process reading in hardware-readings; and a command that marks a pass invalid with a reason.
-5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`).
+5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`): made
+   (`gamekit/stream.py`, `gamekit/client.py`, `gamekit/collectors/sunshine.py`; see "Stream runs"), tested against a
+   fake client, desktop and Sunshine log; the Sunshine reader also read the desktop's real log. Not yet run on the
+   5 Pro. A copy of its scripts as they were is in `~/bench/stream-tuning/laptop/`. Left: gamekit on the 5 Pro
+   (a checkout of both repos and `uv sync`), the first real stream run, and Moonlight's per-event drops ("Network
+   dropped N frames") cut to the measured seconds, which needs the client's clock against the desktop's.
 6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as
    `provenance: imported:<source>`, never rerunnable.
 7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): runs and their passes, metrics per config and

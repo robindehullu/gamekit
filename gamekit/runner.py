@@ -19,8 +19,11 @@ A pass that played can still be invalid; it is stored with the reason, never lef
   - fewer frames than metrics.MIN_FRAMES (no metric row);
   - no hardware readings for the measured seconds (the sampler stopped, or has no sample there).
 
-Only a run without a stream starts here: a stream run starts on its client (`gamekit client run`, porting plan step
-5), so a stream profile with a client is refused before anything is written (StreamNeedsClient).
+A stream profile with a client makes every pass a stream pass (gamekit/stream.py, DESIGN.md "Stream runs"): after
+the cool-down the run asks the client to open the stream and waits for the session in Sunshine's log, the driver
+plays, and the run asks the client to close it; the pass stores the stream's account in stream_json, and a stream
+that did not hold makes it invalid. A stream that does not open is the pass's error and ends the run, like a driver
+failure. One stream run per client at a time (stream.ClientBusy, checked before the run row is written).
 """
 import json
 import subprocess
@@ -31,16 +34,13 @@ from hardware_readings import readings
 from hardware_readings.sampler import NoSamples, Sampler
 
 from . import code_state, db, drivers, environment, frames, gaming_hold, metrics, recompute, site_config, steam
+from .stream import Link, Mailbox, StreamDidNotOpen
 
 COOL_TO_C = 60              # GPU temperature a pass starts at, as the old Horizon script waited for
 COOL_MAX_SECONDS = 45       # it waits no longer: the temperature at the start is in the pass's notes
 COOL_POLL_SECONDS = 3
 
-PASS_FAILURES = (drivers.PassFailed, steam.GameAlreadyRunning, steam.GameDidNotClose)
-
-
-class StreamNeedsClient(RuntimeError):
-    """The stream profile opens a stream on a client: such a run starts on the client, not here."""
+PASS_FAILURES = (drivers.PassFailed, steam.GameAlreadyRunning, steam.GameDidNotClose, StreamDidNotOpen)
 
 
 class Machine:
@@ -64,6 +64,9 @@ class Machine:
         return {"vram_used_mib": used, "processes": [{"pid": pid, "type": typ, "name": name, "mib": mib}
                                                      for pid, typ, name, mib in procs]}
 
+    def sunshine_log(self) -> str:
+        return site_config.path("host", "sunshine_log").read_text(errors="ignore")
+
     def sleep(self, seconds: float) -> None:
         time.sleep(seconds)
 
@@ -71,13 +74,15 @@ class Machine:
         return time.time()
 
 
-def require_streamless(stream) -> None:
-    """StreamNeedsClient unless the stream profile (a specs.Spec) opens no stream."""
-    client = stream.data["client"]
-    if client is not None:
-        raise StreamNeedsClient(f"stream profile {stream.name} opens a stream on {client}: a stream run starts on the "
-                                "client (`gamekit client run`, porting plan step 5, not built yet); here only a run "
-                                "without a stream (no-stream) starts")
+def run_status(con, run_id: int) -> str | None:
+    row = con.execute("SELECT status FROM run WHERE id = ?", (run_id,)).fetchone()
+    return row[0] if row else None
+
+
+def require_client_free(con, root: Path, profile) -> None:
+    """stream.ClientBusy when the stream profile's client serves a run that is still running."""
+    if profile.data["client"] is not None:
+        Mailbox(root, profile.data["client"]).require_free(lambda r: run_status(con, r))
 
 
 def cool_down(machine) -> dict:
@@ -97,7 +102,8 @@ def run(con, root: Path, sp: dict, suite: str, stream: str, passes: list[dict], 
     is raised; Ctrl-C ends it 'stopped'."""
     machine = machine or Machine()
     play = play or drivers.play
-    require_streamless(sp["stream"][stream])
+    profile = sp["stream"][stream]
+    require_client_free(con, root, profile)
     games = sorted({sp["scenario"][p["scenario"]].data["game"] for p in passes})
     snapshot = machine.environment({g: sp["game"][g].data for g in games})
     code = code_state.code_state()
@@ -111,12 +117,14 @@ def run(con, root: Path, sp: dict, suite: str, stream: str, passes: list[dict], 
         (suite, sp["suite"][suite].version, stream, sp["stream"][stream].version, env_id, code["commit"],
          code["dirty"], code["diff_sha"], db.now())).lastrowid
     con.commit()
-    log(f"run {run_id}: {len(passes)} passes; files in data/runs/{run_id}/")
+    link = Link(root, run_id, profile, machine, log) if profile.data["client"] is not None else None
+    log(f"run {run_id}: {len(passes)} passes; files in data/runs/{run_id}/"
+        + (f"; a stream per pass on {link.client}" if link else ""))
     status, error = "error", None
     try:
         for i, p in enumerate(passes, 1):
             machine.require_hold()
-            _pass(con, root, sp, run_id, p, machine, play, log, f"[{i}/{len(passes)}]")
+            _pass(con, root, sp, run_id, p, machine, play, log, f"[{i}/{len(passes)}]", link)
         status = "done"
     except KeyboardInterrupt:
         status, error = "stopped", "stopped by the user (Ctrl-C)"
@@ -127,10 +135,12 @@ def run(con, root: Path, sp: dict, suite: str, stream: str, passes: list[dict], 
     finally:
         con.execute("UPDATE run SET ended = ?, status = ?, error = ? WHERE id = ?", (db.now(), status, error, run_id))
         con.commit()
+        if link:
+            link.end(status)
     return run_id
 
 
-def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, counter: str) -> None:
+def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, counter: str, link=None) -> None:
     scenario = sp["scenario"][p["scenario"]]
     config = sp["config"][p["config"]]
     game = sp["game"][scenario.data["game"]]
@@ -141,21 +151,37 @@ def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, c
                config_version=p["config_version"], rep=p["rep"], warmup=int(p["warmup"]))
 
     cool = cool_down(machine)
-    log(f"{tag}: GPU at {cool['gpu_temp_c']:.0f} C after {cool['waited_seconds']:.0f} s; playing")
+    log(f"{tag}: GPU at {cool['gpu_temp_c']:.0f} C after {cool['waited_seconds']:.0f} s; "
+        + ("opening the stream" if link else "playing"))
+    notes = {"cooldown": cool}
+    sampler = None
+
+    def failed(e):
+        if sampler is not None:
+            try:
+                sampler.stop()
+            except (OSError, subprocess.TimeoutExpired):
+                pass                # the pass failed already; its own error is the one stored
+        if link:
+            link.close()            # stop whatever the client started; the report is not judged
+        _insert(con, dict(row, status="error", error=f"{type(e).__name__}: {e}", notes_json=json.dumps(notes)))
+        con.commit()
+        log(f"{tag}: error: {e}")
+
+    if link:
+        try:
+            notes["stream"] = link.open()
+        except StreamDidNotOpen as e:
+            failed(e)
+            raise
+        log(f"{tag}: stream open; playing")
     before = machine.gpu_processes()
     sampler = machine.sampler()
     sampler.start()
     try:
         result = play(scenario.data, game.data, config.data, pass_dir, p["rep"])
     except PASS_FAILURES as e:
-        try:
-            sampler.stop()
-        except (OSError, subprocess.TimeoutExpired):
-            pass                    # the pass failed already; its own error is the one stored
-        _insert(con, dict(row, status="error", error=f"{type(e).__name__}: {e}",
-                          notes_json=json.dumps({"cooldown": cool})))
-        con.commit()
-        log(f"{tag}: error: {e}")
+        failed(e)
         raise
 
     invalid = []
@@ -169,6 +195,10 @@ def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, c
         if hw is None:
             invalid.append("no hardware sample in the measured seconds")
     after = machine.gpu_processes()
+    stream_json = None
+    if link:
+        stream_json, stream_invalid = link.judge(link.close(), result.wall_start, result.wall_end, pass_dir, p["rep"])
+        invalid += stream_invalid
     unchecked = result.notes.get("readout_unchecked") or []
     if unchecked:
         invalid.append(f"readout checks not run: {'; '.join(unchecked)}")
@@ -184,7 +214,8 @@ def _pass(con, root: Path, sp: dict, run_id: int, p: dict, machine, play, log, c
         frames_sha256=sha, proof_path=result.proof.relative_to(root).as_posix(),
         hw_json=json.dumps(hw) if hw is not None else None,
         other_load_json=json.dumps({"gpu_before": before, "gpu_after": after}),
-        invalid_reason="; ".join(invalid) or None, notes_json=json.dumps({**result.notes, "cooldown": cool})))
+        stream_json=json.dumps(stream_json) if stream_json is not None else None,
+        invalid_reason="; ".join(invalid) or None, notes_json=json.dumps({**result.notes, **notes})))
     if values is not None:
         recompute.store(con, pass_id, values)
     con.commit()
