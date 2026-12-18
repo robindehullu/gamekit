@@ -76,6 +76,7 @@ These rules are for the desktop, which shares its GPU with evalkit (`[machine] h
 | Where the repo root is | `gamekit/paths.py` |
 | This machine's values (its name and gaming hold, Steam library, launch env files, stream roles, dashboard port, the old results folder and access points) | `site.toml`: not in git, one per machine, made from `site.example.toml`; schema `specs.SITE`; read only by `gamekit/site_config.py` |
 | The Steam launch wrapper (sources a game's env file) | `bin/game-wrap.sh` |
+| How an agent on a client device works with gamekit (the `gamekit` skill) | `skills/gamekit/SKILL.md` |
 | Opening the database (`connect` only opens) | `gamekit/db.py` |
 | Tables and every change to their shape: numbered steps | `gamekit/migrations.py` (`gamekit migrate`) |
 
@@ -90,4 +91,6 @@ These rules are for the desktop, which shares its GPU with evalkit (`[machine] h
   (a site.toml from `tests/fixtures/site-desktop.toml` or `site-laptop.toml`).
 - The repo is public: no addresses, host names, home paths, access points or other machine values in tracked files.
   They go in `site.toml`.
+- `skills/gamekit/SKILL.md` is the source of the `gamekit` skill. Copy it to `~/.claude/skills/gamekit/` after you edit
+  it (Syncthing shares that folder with the clients), and update it in the same change as a command or check it describes.
 - Say what you ran and what you only read when you report.

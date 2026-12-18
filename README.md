@@ -107,6 +107,7 @@ uv sync                                   # once; needs hardware-readings next t
 | `imports/<source>.yaml` | how the results of the old scripts map to configs and stream profiles; `desktop.yaml`: what they did not record | file name |
 | `gamekit/` | the code | git commit, recorded per run |
 | `bin/game-wrap.sh` | the Steam launch wrapper: sources a game's env file, then runs the game | |
+| `skills/gamekit/SKILL.md` | the Claude Code skill for working with gamekit from a client device; installed as `~/.claude/skills/gamekit/` | |
 | `data/` | the database, stored frame times (`frames/<run>/`) and each run's files: proofs, logs, the player's settings backed up before a pass (`runs/<run>/<scenario>/`); not in git | |
 
 `site.toml` holds this machine's values (its name, Steam library, gaming hold, stream roles) and is not in git: each
