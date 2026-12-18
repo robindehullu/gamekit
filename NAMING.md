@@ -5,7 +5,8 @@ Same spirit as evalkit's NAMING.md: a name says what the thing is, for someone w
 - Lowercase ASCII. `-` between words in config, stream and suite names; `_` inside game and route names.
 - Name the content, not the history: no `v2`, `new`, `final`, `test2`, run tags like `1217`. A date is fine only when
   it is the content.
-- **Games**: the title in snake case, `games/<game>.yaml`: `cyberpunk_2077`, `horizon_zero_dawn`.
+- **Games**: the title in snake case, `games/<game>.yaml`: `cyberpunk_2077`, `horizon_zero_dawn`,
+  `assassins_creed_mirage`.
 - **Scenarios**: `<game>.<route>` in `scenarios/<game>/<route>/`. `builtin_benchmark` for the game's own benchmark;
   otherwise name the place and what happens there (`meridian_idle_camera`).
 - **Configs**: `<game>-<what differs>`: `horizon-zero-dawn-dlaa-cap60`, `cyberpunk-2077-rt-ultra-dlss-auto-cap60`.

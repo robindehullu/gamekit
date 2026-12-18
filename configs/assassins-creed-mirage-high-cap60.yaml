@@ -1,0 +1,5 @@
+description: 2560x1600 High without upscaling - the player's settings of 2026-12-17 with Adaptive Quality off, V-sync off, 60 fps cap from VKD3D
+game: assassins_creed_mirage
+preset_file: presets/assassins_creed_mirage/high.ini   # ACMirage.ini, whole. Adaptive Quality is off: it lowers the image by itself to hold a frame rate
+env:
+  VKD3D_FRAME_RATE: "60"

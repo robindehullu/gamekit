@@ -25,7 +25,7 @@ from PIL import Image, UnidentifiedImageError
 from . import drivers, paths, vinput
 
 FRAME_SOURCES = ("mangohud", "game_csv")
-END_KINDS = ("results_file", "vram_drop")
+END_KINDS = ("results_file", "vram_drop", "results_screen")
 SETTINGS_FORMATS = ("cyberpunk_json", "ini")
 CODECS = ("H.264", "HEVC", "AV1")
 # Where a `log` readout check reads (DESIGN.md, "Frame sources and metrics"): Proton's log (PROTON_LOG, which carries
@@ -226,6 +226,37 @@ def _scenario_driver(v, where, errs):
             errs.append(f"{where}: driver {v['driver']} needs `{k}` ({what})")
 
 
+RESULTS_SCREEN_KEYS = {
+    "skip_seconds": "how long after the loading the measured window starts",
+    "route_seconds": "the shortest and the longest time from the loading to the results screen",
+}
+
+
+def _scenario_end(v, where, errs):
+    """Only the cli driver reads a results file, only the menu driver sees the rest; a route that ends at its results
+    screen is measured from its start."""
+    end, driver = v.get("end"), v.get("driver")
+    if end in END_KINDS and driver in drivers.KINDS and (end == "results_file") != (driver == "cli"):
+        errs.append(f"{where}: driver {driver} cannot find the end `{end}`")
+    for k, what in RESULTS_SCREEN_KEYS.items():
+        if end == "results_screen" and k not in v:
+            errs.append(f"{where}: end results_screen needs `{k}` ({what})")
+        elif end in END_KINDS and end != "results_screen" and k in v:
+            errs.append(f"{where}: `{k}` belongs to end results_screen, this is {end}")
+    route, skip, want = v.get("route_seconds"), v.get("skip_seconds"), v.get("measure_seconds")
+    if isinstance(route, list) and len(route) == 2 and all(type(x) in (int, float) for x in (*route, skip, want)):
+        if route[0] > route[1]:
+            errs.append(f"{where}.route_seconds: the shortest time comes first")
+        elif skip + want > route[0]:
+            errs.append(f"{where}: skip_seconds + measure_seconds is {skip + want:g} s, the route can be over after "
+                        f"{route[0]:g} s")
+
+
+def _scenario(v, where, errs):
+    _scenario_driver(v, where, errs)
+    _scenario_end(v, where, errs)
+
+
 def _start_step(v, where, errs):
     """A step waits for its guard, then acts: exactly one guard and exactly one action, so no input goes unchecked."""
     if ("shows" in v) == ("gone" in v):
@@ -264,8 +295,10 @@ SCENARIO = Obj({
     "frames": Enum(*FRAME_SOURCES),
     "end": Enum(*END_KINDS),
     "measure_seconds": Num(min=0, min_open=True),
+    "skip_seconds": Num(min=0),             # end results_screen: from the end of the loading to the measured window
+    "route_seconds": List(Num(min=0, min_open=True), min=2, max=2),   # end results_screen: shortest, longest route
     "known_hitches": List(Str()),
-}, required=("title", "game", "driver", "frames", "end", "measure_seconds"), extra_check=_scenario_driver)
+}, required=("title", "game", "driver", "frames", "end", "measure_seconds"), extra_check=_scenario)
 
 READOUT_KEYS = {"log": ("log", "pattern"), "screenshot": ("region", "reference")}
 
@@ -351,7 +384,7 @@ SCHEMAS = {"game": GAME, "scenario": SCENARIO, "config": CONFIG, "stream": STREA
 # The tables of `gamekit import-history` (gamekit/history.py): imports/<source>.yaml says what an old source's files
 # cannot (under which config and stream profile each old label goes, what the notes of the time say about it, which
 # files are left out and why); imports/desktop.yaml says what the desktop ran on before gamekit recorded it.
-IMPORT_READERS = ("hzd_bench", "cp_bench", "cp_stream_run")
+IMPORT_READERS = ("hzd_bench", "acm_bench", "cp_bench", "cp_stream_run")
 
 STREAM_REPORT = Obj({                       # what the client's own log of the time says about one pass's stream
     "rep": Int(min=0),
@@ -395,7 +428,7 @@ IMPORT_TABLE = Obj({
     "timelines": Str(),                     # cp_bench: the folder of its passes' hardware timelines (cpb-<label>-<i>.json)
     "scenario": Str(),                      # the scenario its passes are passes of
     "measured": Str(),                      # what the old script measured, in words
-    "preset_file": Str(),                   # hzd_bench, cp_bench: the preset in presets/ every launch started from
+    "preset_file": Str(),                   # hzd_bench, acm_bench, cp_bench: the preset in presets/ every launch started from
     "configs": Map(Str()),                  # name: description, for each config the runs name
     "streams": Map(IMPORT_STREAM),          # name: profile, for each stream profile the runs name
     "runs": Map(IMPORT_RUN),                # old label: where it goes

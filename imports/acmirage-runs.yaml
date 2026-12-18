@@ -1,0 +1,55 @@
+description: >-
+  Assassin's Creed Mirage runs of ~/bench/bin/acm-bench.py on 2026-12-17, one launch per label with run 0 as the
+  warm-up, started on the 5 Pro by acm-stream.sh (a copy is in ~/bench/stream-tuning/laptop/).
+reader: acm_bench
+folder: acmirage
+scenario: assassins_creed_mirage.builtin_benchmark
+measured: >-
+  The 85 s that start 5 s after the last frame over 60 ms within 30 s of confirming the benchmark (the end of the
+  loading), from the launch's MangoHud log, as gamekit's menu driver measures; the results screen's screenshot is the
+  proof.
+preset_file: presets/assassins_creed_mirage/high.ini   # ~/bench/acmirage/base.ini, byte for byte
+
+configs:
+  assassins-creed-mirage-high-uncapped: >-
+    2560x1600 High without upscaling - the player's settings of 2026-12-17 with Adaptive Quality off, V-sync off, uncapped
+
+streams:
+  no-stream:
+    description: No stream open; the game is only drawn on the desktop's (virtual) screen
+    client: null
+  moonlight-5pro-1600p-35mbit:
+    description: Moonlight on the Legion 5 Pro in a hidden Xwayland window, the desk --gaming defaults
+    client: legion-5pro
+    resolution: 2560x1600
+    fps: 60
+    bitrate_kbps: 35000
+    codec: HEVC
+    options: [--display-mode, windowed, --no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]
+    opened_by: hidden-stream.sh on the 5 Pro (a copy is in ~/bench/stream-tuning/laptop/)
+
+runs:
+  base-1217:
+    config: assassins-creed-mirage-high-uncapped
+    stream: no-stream
+    dlss: "310.1.0.0"
+    other_load: stream-base-1217.busy
+    invalid:
+      - {rep: 3, reason: "other work on the CPU during the whole pass (stream-base-1217.busy): CPU 68% busy against 50-52% on the other passes, 89.8 fps against 102.5-103.7"}
+    notes: Other work was also seen during most of run 2, whose frame rate it did not move (102.5 fps)
+  disturbed/base-stream-1217:
+    config: assassins-creed-mirage-high-uncapped
+    stream: moonlight-5pro-1600p-35mbit
+    dlss: "310.1.0.0"
+    other_load: disturbed/stream-base-stream-1217.busy
+    invalid:
+      - {rep: 0, reason: "other work on the CPU from 22:12:00, in the last seconds of the pass (stream-base-stream-1217.busy): 1% low 11.9 fps"}
+      - {rep: 1, reason: "other work on the CPU during the whole pass: CPU 99.8% busy, 19.7 fps; and the window does not start at the end of the loading (a slow frame of the route was taken for it)"}
+      - {rep: 2, reason: "other work on the CPU during the whole pass: CPU 99.8% busy, 19.1 fps; and the window does not start at the end of the loading (a slow frame of the route was taken for it)"}
+    notes: The game died in the fourth pass. The old stream script set this launch aside as disturbed; no undisturbed stream run was made
+
+skip:
+  test1: >-
+    Made while the script was being written: it measured the whole 104 s from confirming the benchmark, loading included
+  base: No pass - the script of the time found no end marker
+  test2: No pass - the script of the time found no end marker

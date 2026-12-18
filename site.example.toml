@@ -22,6 +22,7 @@ console_log = "~/.local/share/Steam/logs/console_log.txt"
                                         # bin/game-wrap.sh: set the launch option to `<repo>/bin/game-wrap.sh <file> %command%`
 horizon_zero_dawn = "~/.config/gamekit/env/horizon_zero_dawn.sh"
 cyberpunk_2077 = "~/.config/gamekit/env/cyberpunk_2077.sh"
+assassins_creed_mirage = "~/.config/gamekit/env/assassins_creed_mirage.sh"
 
 [dashboard]                             # every machine
 port = 8003                             # `gamekit dashboard` listens on 127.0.0.1 only

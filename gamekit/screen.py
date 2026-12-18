@@ -74,12 +74,12 @@ def grab(window_title: str, env: dict[str, str]) -> Image.Image:
 
 
 def from_xwd(data: bytes) -> Image.Image:
-    """An X window dump (32-bit BGRX, as Xwayland writes it) as an RGB image."""
+    """An X window dump as an RGB image: 32-bit BGRX, or packed 24-bit BGR (Assassin's Creed Mirage's window)."""
     h = struct.unpack(">25I", data[:100])
-    header_size, width, height, bytes_per_line, ncolors = h[0], h[4], h[5], h[12], h[19]
+    header_size, width, height, bits_per_pixel, bytes_per_line, ncolors = h[0], h[4], h[5], h[11], h[12], h[19]
     start = header_size + ncolors * 12
-    return Image.frombuffer("RGB", (width, height), data[start:start + bytes_per_line * height], "raw", "BGRX",
-                            bytes_per_line, 1)
+    return Image.frombuffer("RGB", (width, height), data[start:start + bytes_per_line * height], "raw",
+                            "BGR" if bits_per_pixel == 24 else "BGRX", bytes_per_line, 1)
 
 
 def load_reference(path: Path) -> Image.Image:

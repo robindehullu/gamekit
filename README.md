@@ -19,7 +19,7 @@ preset and reference images), the database and its numbered migrations (`migrate
 (`sync`, skipped when nothing changed), the checks `run` makes before it plays (database, sync, `desk --gaming` hold),
 the code state and the environment snapshot a run records (`environment`), the frame-time metrics (ported from
 `~/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers, and the `cli` driver that plays one
-Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn benchmark pass through its menus,
+Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn or Assassin's Creed Mirage benchmark pass through its menus,
 and `run`, which plays a suite's passes and writes the run, its passes, their frame times and
 metrics, and `recompute`, which adds the metrics a new metrics version is missing, and stream runs: `gamekit client run` on
 the 5 Pro starts the run on the desktop and opens a fresh hidden Moonlight stream for every pass, which the desktop
@@ -75,6 +75,8 @@ uv sync                                   # once; needs hardware-readings next t
                                           # play and store them; `git status` first: a run records the commit
 # a stream run starts on the client, in a terminal of its desktop session (gamekit checked out there too):
 #   .venv/bin/gamekit client run -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60 -t moonlight-5pro-1600p-35mbit
+# Assassin's Creed Mirage has a suite of its own: -s stream-check-mirage -c assassins-creed-mirage-high-uncapped (or
+# ...-high-cap60). Steam must be linked to the Ubisoft account that owns the game.
 .venv/bin/gamekit client request legion-5pro          # what the client's run asks of it now; reads only
 .venv/bin/gamekit queue add -s stream-check -c horizon-zero-dawn-dlaa-cap60 -c cyberpunk-2077-rt-ultra-dlss-auto-cap60
                                           # queue a run without a stream (checked now); `queue list`, `queue remove ID`

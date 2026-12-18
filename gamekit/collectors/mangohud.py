@@ -1,5 +1,6 @@
 """MangoHud CSV logs. The first lines are system info; the column names come from the first line that has both
-`elapsed` and `frametime`. `elapsed` is in nanoseconds, `frametime` in ms."""
+`elapsed` and `frametime`. `elapsed` is in nanoseconds, `frametime` in ms. MangoHud writes a log in blocks of about
+64 KB while the game runs, so the log of a running game can end in the middle of a line: that line is not read."""
 from pathlib import Path
 
 
@@ -12,6 +13,8 @@ def rows(path: Path) -> list[tuple[float, float]]:
     out, idx = [], None
     with open(path, errors="ignore") as f:
         for line in f:
+            if not line.endswith("\n"):
+                break
             cols = line.rstrip("\n").split(",")
             if idx is None:
                 if "frametime" in cols and "elapsed" in cols:

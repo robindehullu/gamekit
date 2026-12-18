@@ -1,0 +1,23 @@
+id: assassins_creed_mirage.builtin_benchmark
+title: Assassin's Creed Mirage built-in benchmark, started from the main menu (no launch flag is known)
+game: assassins_creed_mirage
+driver: menu                      # screen-checked input: title screen > Main menu > Benchmark > Yes
+frames: mangohud
+end: results_screen               # VRAM stays up and the frame log has no mark at the end: the window is counted from the start
+skip_seconds: 5                   # leaves out the fade-in after the loading
+measure_seconds: 85               # the route lasts ~94 s
+route_seconds: [94, 100]          # loading to results screen: 95.1-95.9 s on the undisturbed passes of 2026-12-17
+timeout_seconds: 240              # from confirming the benchmark to the results screen
+screen_size: 2560x1600            # the regions and clicks below are pixels of a screenshot this size
+screens:                          # static text that names the screen (cut from ~/bench/acmirage/ref/*.png)
+  title: {region: [1170, 1305, 220, 45], reference: screens/title.png}        # "press any key"
+  main: {region: [190, 1180, 550, 320], reference: screens/main.png}          # the main menu's lower entries
+  confirm: {region: [1000, 640, 560, 300], reference: screens/confirm.png}    # the question whether to run the benchmark
+  results: {region: [1080, 100, 400, 55], reference: screens/results.png}     # the results screen's title
+start:
+  # The main menu also holds Continue and New Game: each input is sent once, only on the screen it is for. Ubisoft Connect
+  # signs in first; the title screen shows about 70 s after the game starts drawing.
+  - {shows: title, timeout_seconds: 400, settle_seconds: 1.5, keys: [space]}
+  - {shows: main, timeout_seconds: 120, settle_seconds: 1.5, click: [452, 1235]}   # Benchmark
+  - {shows: confirm, timeout_seconds: 20, keys: [space]}                           # Yes
+results_screen: results

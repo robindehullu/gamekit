@@ -71,7 +71,7 @@ A scenario names one driver:
 - `cli`: the game has a launch flag that runs its benchmark and exits or ends on a results screen (Cyberpunk:
   `--launcher-skip --intro-skip -benchmark`). Preferred whenever one exists.
 - `menu`: the game is steered through its menus by injected input (`gamekit/vinput.py`) and only acts after the
-  screen matches a reference image (Horizon Zero Dawn). It must never be able to press Continue or New Game: every
+  screen matches a reference image (Horizon Zero Dawn, Assassin's Creed Mirage). It must never be able to press Continue or New Game: every
   input is guarded by a screen check. A scenario lists its `screens` (a region of the screenshot and a reference
   image in the scenario's folder, so they are part of its version) and its `start` steps; each step has exactly one
   guard (`shows`: a screen shows; `gone`: the screen the step before waited for is gone) and exactly one action
@@ -92,8 +92,20 @@ frame log into the run folder, and puts the player's file back after the launch 
 only logs when the wrapper exported its variables, so a first screen without a new log means the launch ignored the
 file, and the driver stops before any input.
 
-Each driver also says how the end of the route is found (a results file, a VRAM drop plus the teardown frame) and how
-many seconds before that end are measured.
+A scenario also says how the end of the route is found (`end`) and how many seconds are measured:
+
+- `results_file` (the `cli` driver): the game writes its results.
+- `vram_drop` (Horizon): VRAM falls back to menu level; the teardown frame nearest that drop is the end, and the
+  `measure_seconds` before it are measured.
+- `results_screen` (Mirage): VRAM stays up and the results screen leaves no mark in the frame log, so the window is
+  counted from the start: the last frame over 60 ms within 30 s of the last input ends the loading, and the window
+  starts `skip_seconds` after it. The time from there to the results screen must be within `route_seconds`. Why: on
+  the two streamed passes of 2026-12-17 that ran at 19 fps, the old script took a slow frame of the route for the end
+  of the loading; they miss that range (93.7 and 90.0 s; undisturbed passes take 95.1 to 95.9 s).
+
+**The log's clock.** MangoHud writes its log in blocks of about 64 KB, 19 s of frames at 60 fps, so the last line of a
+running game's log is usually old. The `menu` driver waits for the next block after the results screen and sets the
+log's clock against the wall clock then.
 
 ## Files a config names
 
@@ -299,8 +311,8 @@ run's id. The run, its passes and metrics are in the database, append-only as ev
 
 ## Imported results
 
-The results of the scripts before gamekit (`hzd-bench.py`, `cp-bench.py`, `cp2077-stream-run.py`) are imported once
-by `gamekit import-history [source ...] [--dry-run]`, as runs with `provenance = imported:<source>` and
+The results of the scripts before gamekit (`hzd-bench.py`, `acm-bench.py`, `cp-bench.py`,
+`cp2077-stream-run.py`) are imported once by `gamekit import-history [source ...] [--dry-run]`, as runs with `provenance = imported:<source>` and
 `imported_from = <source>/<label>` (unique: migration step 4), so a second import skips what is there. Each source
 folder has a table, `imports/<source>.yaml` (schema `specs.IMPORT_TABLE`), written by hand from the notes of the
 time: which config and stream profile every old label was, and what the notes say (invalid passes with a reason, the
@@ -313,8 +325,8 @@ The access points the desktop was on then (from the kernel journal) are its own 
   version of its own (`imported-<sha12>` of the spec the table describes), so history sits beside new runs but no
   report mixes versions. Other setups get `<game>-imported-<setup>` names. Imported versions are stored in
   `spec_version` only, never in `spec_current`: `sync` leaves them alone and `run` cannot pick them.
-- **Frames, never numbers.** Metrics are computed from the frames by `metrics.py`, never copied. Horizon's frames are
-  found in the MangoHud log of the launch (which gives each pass's wall-clock window); Cyberpunk's are the game's own
+- **Frames, never numbers.** Metrics are computed from the frames by `metrics.py`, never copied. Horizon's and Mirage's
+  frames are found in the MangoHud log of the launch (which gives each pass's wall-clock window); Cyberpunk's are the game's own
   `frames.csv` of the one results folder inside the pass's window, and must equal the old file's frames. A pass
   found in no log, or in two folders, stops the import before anything is written.
 - **Checked against Sunshine's log.** A stream pass needs a Sunshine session over its measured seconds (or it is
@@ -395,6 +407,9 @@ numbers from a sampler that quietly stopped.
    VRAM falls 3000 MiB below its peak; the pass measures the 175 s before it, and the results screen's screenshot is
    its proof. Left: the first real pass; the cool-down to 60 C before a pass (the old script's), which belongs to
    `run`; and moving the cli driver onto the launch env file, so a Cyberpunk config's `env` is applied too.
+   Assassin's Creed Mirage from `acm-bench.py`, on the same driver: made (tested against a fake desktop, not yet on the
+   real game). Its window finder gives the old script's window on the five passes of 2026-12-17 whose loading was found
+   right. Left: the first real pass.
 4. `run` writes passes and frames; `recompute` refreshes metrics for a new metrics version: made
    (`gamekit/runner.py`, `gamekit/frames.py`, `gamekit/recompute.py`, tested against a fake desktop and driver, no
    real run yet). A run plays its passes in order and writes each as it ends: frames to
@@ -414,7 +429,8 @@ numbers from a sampler that quietly stopped.
    5 Pro. A copy of its scripts as they were is in `~/bench/stream-tuning/laptop/`. Left: gamekit on the 5 Pro
    (a checkout of both repos and `uv sync`), the first real stream run, and Moonlight's per-event drops ("Network
    dropped N frames") cut to the measured seconds, which needs the client's clock against the desktop's.
-6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/cp2077/runs`, `~/bench/stream-tuning`) as
+6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/acmirage/runs`, `~/bench/cp2077/runs`,
+   `~/bench/stream-tuning`) as
    `provenance: imported:<source>`, never rerunnable: made (`gamekit import-history`, `gamekit/history.py`, tested
    against fake sources; dry-run against the real ones). See "Imported results".
 7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): made (`gamekit/views.py`,

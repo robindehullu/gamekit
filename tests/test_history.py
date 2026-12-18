@@ -90,6 +90,46 @@ def hzd_source(repo, label="x", log_start="16:00:00"):
     return folder, warm, rep1
 
 
+def test_mirage_runs_are_imported_also_from_the_folder_of_disturbed_ones(old):
+    folder = site_config.path("history", "bench", old) / "acmirage"
+    for d in ("runs", "disturbed", "shots", "logs"):
+        (folder / d).mkdir(parents=True)
+    good, bad = series(200, 10.0), series(150, 40.0)
+    rows, t = [], 0.0
+    for ft in [16.0] * 50 + good + [16.0] * 30 + bad + [16.0] * 20:
+        t += ft / 1000
+        rows.append(f"60,{ft},{int(t * 1e9)}")
+    (folder / "logs" / f"ACMirage_{DAY}_16-00-00.csv").write_text(
+        "os,cpu\nUbuntu,i5\nfps,frametime,elapsed\n" + "\n".join(rows) + "\n")
+    for label, fr, error in (("runs/a", good, None), ("disturbed/b", bad, "RuntimeError('game died')")):
+        (folder / f"{label}-0.frames.json").write_text(json.dumps(fr))
+        (folder / "shots" / f"{label.split('/')[1]}-0.png").write_bytes(b"png")
+        (folder / f"{label}.json").write_text(json.dumps({
+            "label": label, "changes": {}, "env": [], "error": error, "when": f"{DAY} 16:10:00",
+            "runs": [dict(OLD, run=0, warmup=False, load_s=9.0, results_s=95.5, hw=HW)]}))
+    (folder / "disturbed" / "b.busy").write_text("16:00:08\n")
+    run = {"config": "assassins-creed-mirage-high-uncapped", "stream": "no-stream"}
+    (old / "imports" / "mirage-test.yaml").write_text(yaml_text({
+        "description": "test Mirage runs", "reader": "acm_bench", "folder": "acmirage",
+        "scenario": "assassins_creed_mirage.builtin_benchmark", "measured": "85 s from the loading",
+        "preset_file": "presets/assassins_creed_mirage/high.ini",
+        "configs": {"assassins-creed-mirage-high-uncapped": "a test setup"},
+        "streams": {"no-stream": {"description": "no stream", "client": None}},
+        "runs": {"a": run, "disturbed/b": dict(run, other_load="disturbed/b.busy",
+                                               invalid=[{"rep": 0, "reason": "other work"}])}}))
+    sunshine_log(old, [])
+    con = migrated(paths.db_path())
+    assert cli.main(["import-history", "mirage-test"]) == 0
+    a, b = con.execute("SELECT r.imported_from, r.status, p.* FROM run r JOIN pass p ON p.run_id = r.id"
+                       " ORDER BY r.imported_from").fetchall()
+    assert (a["imported_from"], b["imported_from"]) == ("mirage-test/a", "mirage-test/disturbed/b")
+    assert a["invalid_reason"] is None and frames.read(old, a["frames_path"], a["frames_sha256"]) == good
+    assert b["invalid_reason"] == "other work" and frames.read(old, b["frames_path"], b["frames_sha256"]) == bad
+    assert json.loads(a["notes_json"])["results_s"] == 95.5
+    assert json.loads(b["other_load_json"])["seen_every_5s"] == ["16:00:08"]
+    assert (old / "data/runs" / str(b["run_id"]) / "imported/acmirage/disturbed/b-0.frames.json").is_file()
+
+
 def test_a_horizon_run_is_imported_once_with_its_frames_proof_metrics_and_sources(old):
     folder, warm, rep1 = hzd_source(old)
     sunshine_log(old, [("15:59:00", "16:00:02")])       # open over the warm-up only

@@ -1,0 +1,5 @@
+description: One warm-up and three passes of Assassin's Creed Mirage's built-in benchmark
+scenarios:
+  - id: assassins_creed_mirage.builtin_benchmark
+    warmup: 1
+    reps: 3

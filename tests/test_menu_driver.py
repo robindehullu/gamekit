@@ -1,4 +1,4 @@
-"""The menu driver (Horizon Zero Dawn's benchmark, started from its menus), played against a fake desktop: no game,
+"""The menu driver (the benchmarks of Horizon Zero Dawn and Assassin's Creed Mirage, started from their menus), played against a fake desktop: no game,
 Steam, screen, input device or GPU is touched."""
 import re
 import struct
@@ -8,6 +8,7 @@ import pytest
 from PIL import Image
 
 from gamekit import game_settings, launch_env, paths, screen, specs, steam
+from gamekit.collectors import mangohud
 from gamekit.drivers import menu
 
 APP = 1151640
@@ -25,9 +26,12 @@ class FakeHorizon:
     The game shows its main menu `main_after` seconds after launch, Settings after a click on Settings in the main
     menu, the graphics menu after a click on the Graphics tab, and starts the route on X in the graphics menu. The
     route loads for 14 s and lasts 178 s; VRAM drops when it ends and the results screen shows a second later.
-    Launching reads the env file the way game-wrap.sh does: with MANGOHUD set, the game logs its frames there."""
+    Launching reads the env file the way game-wrap.sh does: with MANGOHUD set, the game logs its frames there.
+    MangoHud writes its log in blocks: what the file holds ends at the last block, up to BLOCK seconds ago."""
 
+    APP, SCREENS = APP, SCREENS
     LOAD, ROUTE = 14.0, 178.0
+    BLOCK = 19.0            # 64 KB of lines at 60 fps
 
     def __init__(self, scenario, settings: Path, env_file: Path, wrapper=True, main_screen=True, vram_drops=True,
                  results=True, dies=False, stuck=False, size=(2560, 1600)):
@@ -57,7 +61,7 @@ class FakeHorizon:
     def kill(self, patterns):
         self.killed.append(list(patterns))
         if not self.stuck:
-            self.log += f'Game process removed: AppID {APP} "x"\n'
+            self.log += f'Game process removed: AppID {self.APP} "x"\n'
             self.state = "closed"
 
     def steam_log(self):
@@ -65,7 +69,10 @@ class FakeHorizon:
         return self.log
 
     def sleep(self, s):
+        block = self._blocks()
         self.now += s
+        if self.state == "results" and self._blocks() != block:
+            self._write_log()
 
     def clock(self):
         return self.now
@@ -114,32 +121,35 @@ class FakeHorizon:
             self.state = "results"
             self._write_log()
 
+    def _blocks(self):
+        return int((self.now - self.launch_t - 19) // self.BLOCK) if self.launch_t is not None else 0
+
     def _image(self, name):
         if name not in self.images:
             im = Image.new("RGB", self.size)
             if name and self.size == (2560, 1600):
                 x, y, _, _ = self.sc["screens"][name]["region"]
-                im.paste(Image.open(SCREENS / f"{name}.png"), (x, y))
+                im.paste(Image.open(self.SCREENS / f"{name}.png"), (x, y))
             self.images[name] = im
         return self.images[name]
 
     def _write_log(self):
-        """MangoHud's log from 1 s before the main menu until now; at 60 fps, with one 150 ms teardown frame that
-        starts 0.4 s before the route's end."""
+        """MangoHud's log from 1 s before the main menu until the last whole block; at 60 fps, with one 150 ms teardown
+        frame that starts 0.4 s before the route's end. The block ends in the middle of a line."""
         if self.log_dir is None:
             return
         start = self.launch_t + 19
         tear = self.route_end() - 0.4 - start if self.route_t is not None else None
         lines = ["os,cpu,gpu", "Ubuntu,i5-14400F,RTX 3090", "fps,frametime,cpu_load,elapsed"]
         e, torn = 0.0, False
-        while e < self.now - start - 0.02:
+        while e < self._blocks() * self.BLOCK - 0.02:
             ft = 16.667
             if tear is not None and not torn and e + ft / 1000 >= tear:
                 ft, torn = 150.0, True
             e += ft / 1000
             lines.append(f"60,{ft},40,{int(e * 1e9)}")
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        (self.log_dir / "HorizonZeroDawn_2026-12-17_20-00-00.csv").write_text("\n".join(lines) + "\n")
+        (self.log_dir / "HorizonZeroDawn_2026-12-17_20-00-00.csv").write_text("\n".join(lines) + "\n60,16.667,40,12")
 
 
 @pytest.fixture
@@ -186,7 +196,8 @@ def test_pass_plays_the_benchmark_through_checked_screens(hzd):
     assert any("HorizonZeroDawn.exe" in k for k in d.killed[0])
     assert abs(len(p.frames_ms) - 175 * 60) <= 2 and max(p.frames_ms) < 20      # the teardown frame is not in it
     assert p.wall_end - p.wall_start == pytest.approx(175)
-    assert p.wall_end == pytest.approx(d.route_end() - 0.4, abs=0.02)           # where the teardown frame starts
+    # where the teardown frame starts; the log's clock is set by polling its size
+    assert p.wall_end == pytest.approx(d.route_end() - 0.4, abs=menu.LOG_POLL_SECONDS + 0.02)
     assert p.notes["end_marker_ms"] == 150.0
     assert p.notes["vram_peak_mib"] == 11000
     assert p.notes["readout_unchecked"] == []
@@ -273,6 +284,140 @@ def test_a_pass_lists_the_configs_readout_checks_as_unchecked(hzd):
     assert p.notes["readout_unchecked"] == ["DLSS 310 at 2560x1600"]
 
 
+# ---------- Assassin's Creed Mirage: the route ends at its results screen ----------
+
+MIRAGE = "assassins_creed_mirage.builtin_benchmark"
+BENCHMARK_CLICK = (452, 1235)
+
+
+class FakeMirage(FakeHorizon):
+    """Mirage: a splash window of another size, the title screen, the main menu, the question whether to run the
+    benchmark, 9 s of loading whose last long frame starts the route, and the results screen 95.5 s later. VRAM never
+    drops."""
+
+    APP, SCREENS = 3035570, paths.CHECKOUT / "scenarios/assassins_creed_mirage/builtin_benchmark/screens"
+    LOAD, ROUTE, BLOCK = 9.0, 95.5, 11.0
+
+    def __init__(self, *a, slow_frame=None, loading_frames=True, splash=10.0, **kw):
+        super().__init__(*a, **kw)
+        self.slow_frame, self.loading_frames, self.splash = slow_frame, loading_frames, splash
+        self.shots = []
+
+    def screenshot(self):
+        self._advance()
+        self.shots.append(self.now)
+        if self.state in (None, "closed"):
+            return None
+        if self.state == "launching":
+            return Image.new("RGB", (800, 450)) if self.now > self.launch_t + 20 - self.splash else None
+        return self._image(self.state if self.state in self.sc["screens"] else None)
+
+    def click(self, x, y):
+        self._advance()
+        self.inputs.append(("click", (x, y), self.state))
+        if self.state == "main" and (x, y) == BENCHMARK_CLICK:
+            self.state = "confirm"
+
+    def keys(self, names):
+        self._advance()
+        self.inputs.append(("keys", list(names), self.state))
+        if names == ["space"] and self.state in ("title", "confirm"):
+            self.state, self.route_t = ("main", None) if self.state == "title" else ("route", self.now)
+
+    def vram_mib(self):
+        raise AssertionError("this route has no VRAM drop to look for")
+
+    def _advance(self):
+        if self.state == "launching" and self.now >= self.launch_t + 20:
+            self.state = "title"
+        elif self.state == "route" and self.dies and self.now >= self.route_t + 60:
+            self.log += f'Game process removed: AppID {self.APP} "x"\n'
+            self.state = "closed"
+        elif self.state == "route" and self.results and self.now >= self.route_end():
+            self.state = "results"
+            self._write_log()
+
+    def _write_log(self):
+        """100 fps, with 200 ms frames that end 3 s into the loading and at its end, and one `slow_frame` s later."""
+        start = self.launch_t + 19
+        marks = []
+        if self.route_t is not None:
+            loaded = self.route_t + self.LOAD - start
+            marks = [loaded - 6, loaded] if self.loading_frames else []
+            marks += [loaded + self.slow_frame] if self.slow_frame else []
+        lines, e = ["os,cpu,gpu", "Ubuntu,i5-14400F,RTX 3090", "fps,frametime,cpu_load,elapsed"], 0.0
+        while e < self._blocks() * self.BLOCK - 0.02:
+            ft = 200.0 if marks and e + 0.2 >= marks[0] else 10.0
+            if ft == 200.0:
+                marks.pop(0)
+            e += ft / 1000
+            lines.append(f"100,{ft},40,{int(e * 1e9)}")
+        self.log_dir.mkdir(parents=True, exist_ok=True)
+        (self.log_dir / "ACMirage_2026-12-17_20-00-00.csv").write_text("\n".join(lines) + "\n100,10.0,40,12")
+
+
+@pytest.fixture
+def mirage(tmp_path):
+    sp = specs.load(paths.CHECKOUT)
+    game, scen = sp["game"]["assassins_creed_mirage"].data, sp["scenario"][MIRAGE].data
+    lib = tmp_path / "library"
+    settings = lib / game["settings_file"]
+    settings.parent.mkdir(parents=True)
+    settings.write_text(PLAYER_SETTINGS)
+    env_file = tmp_path / "mirage-env.sh"
+    env_file.write_text(PLAYER_ENV)
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+
+    def play(desktop):
+        return menu.play(scen, game, sp["config"]["assassins-creed-mirage-high-cap60"].data, run_dir, 0,
+                         desktop=desktop, library=lib, root=paths.CHECKOUT, env_file=env_file)
+
+    return dict(fake=lambda **kw: FakeMirage(scen, settings, env_file, **kw), play=play, settings=settings,
+                env_file=env_file, run_dir=run_dir, scen=scen)
+
+
+def test_mirage_is_measured_from_the_end_of_its_loading(mirage):
+    d = mirage["fake"]()
+    p = mirage["play"](d)
+    assert d.launched == [(3035570, [])]
+    assert d.inputs == [("keys", ["space"], "title"), ("click", BENCHMARK_CLICK, "main"),
+                        ("keys", ["space"], "confirm"), ("close_input", None, "results")]
+    assert "AdaptiveQuality=0" in d.settings_at_launch and "export VKD3D_FRAME_RATE=60" in d.env_at_launch
+    assert players_files_are_back(mirage)
+    assert {"ACMirage.exe", "upc.exe"} <= set(d.killed[0])         # Ubisoft Connect would keep the game running for Steam
+    assert abs(len(p.frames_ms) - 85 * 100) <= 1 and max(p.frames_ms) == 10.0
+    assert p.wall_start == pytest.approx(d.route_t + 9 + 5, abs=menu.LOG_POLL_SECONDS + 0.2)
+    assert p.wall_end - p.wall_start == pytest.approx(85)
+    assert not [t for t in d.shots if d.route_t < t < p.wall_end]  # a screenshot can cost frames
+    assert p.notes["loading_seconds"] == pytest.approx(9, abs=0.3) and 95 < p.notes["route_seconds"] < 98
+    assert screen.shows(Image.open(p.proof), mirage["scen"]["screens"]["results"]["region"],
+                        screen.load_reference(FakeMirage.SCREENS / "results.png"))
+
+
+@pytest.mark.parametrize("what, error", [
+    (dict(slow_frame=15.0), menu.BenchmarkNotProven),           # a slow frame of the route is the last long one
+    (dict(loading_frames=False), menu.BenchmarkNotProven),
+    (dict(results=False), menu.NoEnd),
+    (dict(dies=True), menu.GameDied),
+    (dict(splash=15.0, main_screen=True, size=(1920, 1080)), menu.WrongWindowSize),
+])
+def test_a_mirage_pass_that_is_not_as_usual_fails(mirage, what, error):
+    d = mirage["fake"](**what)
+    with pytest.raises(error):
+        mirage["play"](d)
+    assert d.killed and players_files_are_back(mirage)
+
+
+def test_mirages_screens_are_told_apart():
+    sc = specs.load(paths.CHECKOUT)["scenario"][MIRAGE].data["screens"]
+    refs = {n: screen.load_reference(FakeMirage.SCREENS / f"{n}.png") for n in sc}
+    for name in sc:
+        shot = Image.new("RGB", (2560, 1600))
+        shot.paste(refs[name], tuple(sc[name]["region"][:2]))
+        assert [n for n in sc if screen.shows(shot, sc[n]["region"], refs[n])] == [name]
+
+
 # ---------- the parts ----------
 
 def test_screen_check_uses_the_region_and_its_reference():
@@ -285,6 +430,21 @@ def test_screen_check_uses_the_region_and_its_reference():
     assert not screen.shows(shot, sc["graphics"]["region"], graphics)
     assert not screen.shows(None, sc["main"]["region"], main)
     assert not screen.shows(shot.crop((0, 0, 1280, 800)), sc["main"]["region"], main)   # another resolution
+
+
+def test_a_packed_24_bit_window_dump_reads_as_rgb():
+    w, h, line = 3, 2, 12                              # 3 bytes a pixel, each line padded to 4
+    header = [0] * 25
+    header[0], header[4], header[5], header[11], header[12] = 100, w, h, 24, line
+    pixels = (bytes([30, 20, 10] * w) + bytes(line - 3 * w)) * h
+    im = screen.from_xwd(struct.pack(">25I", *header) + pixels)
+    assert im.size == (w, h) and im.getpixel((2, 1)) == (10, 20, 30)
+
+
+def test_a_log_line_cut_off_by_a_block_is_not_read(tmp_path):
+    p = tmp_path / "x.csv"
+    p.write_text("os\nUbuntu\nfps,frametime,elapsed\n60,16.6,16600000\n60,16.6,33")     # 33200000, cut off
+    assert mangohud.rows(p) == [(0.0166, 16.6)]
 
 
 def test_an_x_window_dump_reads_as_rgb():
@@ -352,6 +512,28 @@ def test_lint_checks_screens_steps_and_keys(repo):
     assert any("start[0]: click [3000, 10] is not inside 2560x1600" in x for x in p)
     assert any("results_screen: no screen 'result'" in x for x in p)
     assert any("screen main: screens/main.png is 210x50, its region 200x50" in x for x in p)
+
+
+def test_lint_checks_how_a_route_ends(repo):
+    def f(d):
+        d["end"] = "results_screen"
+    _edit_scenario(repo, f)
+    p = specs.lint(specs.load())
+    assert any("end results_screen needs `skip_seconds`" in x for x in p)
+    assert any("end results_screen needs `route_seconds`" in x for x in p)
+
+    def g(d):
+        d.update(skip_seconds=5, route_seconds=[94, 100])              # measure_seconds is Horizon's 175
+    _edit_scenario(repo, g)
+    assert any("skip_seconds + measure_seconds is 180 s, the route can be over after 94 s" in x
+               for x in specs.lint(specs.load()))
+
+    def h(d):
+        d["end"] = "results_file"
+    _edit_scenario(repo, h)
+    p = specs.lint(specs.load())
+    assert any("driver menu cannot find the end `results_file`" in x for x in p)
+    assert any("`skip_seconds` belongs to end results_screen" in x for x in p)
 
 
 def test_a_menu_scenarios_version_follows_its_screens(repo):

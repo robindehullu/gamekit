@@ -14,6 +14,9 @@ Everything else comes from the files, by the reader the table names:
   hzd_bench      ~/bench/bin/hzd-bench.py: runs/<label>.json, runs/<label>-<i>.frames.json (the measured 175 s),
                  shots/<label>-<i>.png (the results screen: the proof). A pass's wall-clock window is where its frames
                  sit in the launch's MangoHud log (logs/HorizonZeroDawn_<start time>.csv).
+  acm_bench      ~/bench/bin/acm-bench.py (Assassin's Creed Mirage): as hzd_bench, with the measured 85 s and the logs
+                 logs/ACMirage_<start time>.csv. The results the old stream script set aside are in disturbed/ in place
+                 of runs/, and their label is disturbed/<label>.
   cp_bench       ~/bench/bin/cp-bench.py: runs/<label>.json, runs/<label>-<i>.frames.json (the whole benchmark, as
                  gamekit's cli driver keeps it), and the pass's hardware timeline cpb-<label>-<i>.json in the table's
                  `timelines` folder.
@@ -56,8 +59,12 @@ from .collectors import cyberpunk, mangohud, sunshine
 
 TABLES = "imports"                  # imports/<source>.yaml; imports/desktop.yaml
 DESKTOP = "desktop"
-HZD_LOG = "HorizonZeroDawn_*.csv"
-HZD_LOG_TIME = "%Y-%m-%d_%H-%M-%S"   # in the MangoHud log's name: when the log started, local time
+LAUNCH_LOGS = {"hzd_bench": "HorizonZeroDawn_*.csv", "acm_bench": "ACMirage_*.csv"}   # the readers of MangoHud logs
+LOG_TIME = "%Y-%m-%d_%H-%M-%S"      # in the MangoHud log's name: when the log started, local time
+OTHER_LOAD = {                      # what an `other_load` file lists, by the script that wrote it
+    "hzd_bench": "a pytest, `evalkit run` or llama-server process was running (hzd-rerun.sh)",
+    "acm_bench": "a pytest, `evalkit run`, llama-server or busy-loop process was running (acm-stream.sh)",
+}
 CP_FOLDER_TIME = "benchmark_%Y-%m-%d_%H-%M-%S"
 TIMELINE_SLACK = 5.0                # s: a results folder is named a moment after the last timeline sample
 MATCH_HEAD = 12                     # frames that locate a stored list in a MangoHud log before all are compared
@@ -141,7 +148,7 @@ def check_table(name: str, t: dict, sp: dict) -> None:
             errs.append(f"{where}: run {label!r}: stream {r['stream']!r} is not under `streams`")
         if t["reader"] == "cp_stream_run" and "preset" not in r:
             errs.append(f"{where}: run {label!r}: a cp_stream_run run names its `preset`")
-    if t["reader"] in ("hzd_bench", "cp_bench") and "preset_file" not in t:
+    if t["reader"] in ("hzd_bench", "acm_bench", "cp_bench") and "preset_file" not in t:
         errs.append(f"{where}: reader {t['reader']} needs `preset_file`")
     if t["reader"] == "cp_bench" and "timelines" not in t:
         errs.append(f"{where}: reader cp_bench needs `timelines`")
@@ -168,20 +175,23 @@ def _local(t: float) -> str:
 
 def labels(folder: Path, reader: str) -> list[str]:
     """The result files of a source folder, by label."""
+    if reader == "acm_bench":
+        return sorted(p.stem if d == "runs" else f"{d}/{p.stem}" for d in ("runs", "disturbed")
+                      for p in (folder / d).glob("*.json") if not p.name.endswith(".frames.json"))
     if reader in ("hzd_bench", "cp_bench"):
         return sorted(p.stem for p in (folder / "runs").glob("*.json") if not p.name.endswith(".frames.json"))
     return sorted(p.relative_to(folder).with_suffix("").as_posix() for p in folder.rglob("*.json"))
 
 
 class MangoHudLogs:
-    """The MangoHud logs of Horizon's launches, to find where a stored frames list sits in them."""
+    """The MangoHud logs of a game's launches, to find where a stored frames list sits in them."""
 
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, names: str):
         self.logs = []
-        for p in sorted(folder.glob(HZD_LOG)):
+        for p in sorted(folder.glob(names)):
             if p.stem.endswith("_summary"):
                 continue
-            start = datetime.strptime(p.stem.split("_", 1)[1], HZD_LOG_TIME).timestamp()
+            start = datetime.strptime(p.stem.split("_", 1)[1], LOG_TIME).timestamp()
             rows = mangohud.rows(p)
             self.logs.append((p, start, rows, [round(ft, 3) for _, ft in rows]))
 
@@ -256,6 +266,31 @@ def read_hzd(folder: Path, label: str, logs: MangoHudLogs) -> OldRun:
                    "end_marker_ms": r["end_marker_ms"], "load_s": r["load_s"]},
             files=[ff]))
     return OldRun(label=label, file=f, setup={"settings": d["changes"], "env": _env(d["env"]), "wrap": d["wrap"]},
+                  passes=passes, ended=d["when"], error=d["error"], files=[f])
+
+
+def read_acm(folder: Path, label: str, logs: MangoHudLogs) -> OldRun:
+    f = folder / (f"{label}.json" if "/" in label else f"runs/{label}.json")
+    d = _json(f)
+    passes = []
+    for r in d["runs"]:
+        i = r["run"]
+        ff = f.with_name(f"{f.stem}-{i}.frames.json")
+        fr = _json(ff)
+        try:
+            log, t0, t1 = logs.window(fr)
+        except SourceMismatch as e:
+            raise SourceMismatch(f"{ff}: {e}") from e
+        shot = folder / "shots" / f"{f.stem}-{i}.png"
+        if not shot.is_file():
+            raise SourceMismatch(f"{shot} is missing: the pass has no proof")
+        passes.append(OldPass(
+            rep=i, warmup=bool(r["warmup"]), frames_ms=fr, wall_start=t0, wall_end=t1, proof=shot,
+            hw={"format": "benchlib.Sampler summary (acm-bench.py)", "summary": r["hw"], "samples": []},
+            notes={"mangohud_log": log.name, "old_script": {k: r[k] for k in OLD_METRICS},
+                   "load_s": r["load_s"], "results_s": r["results_s"]},
+            files=[ff]))
+    return OldRun(label=label, file=f, setup={"settings": d["changes"], "env": _env(d["env"])},
                   passes=passes, ended=d["when"], error=d["error"], files=[f])
 
 
@@ -407,9 +442,10 @@ def plan(root: Path, source: str, done: set[str]) -> tuple[list[Plan], dict[str,
     scenario = sp["scenario"][t["scenario"]]
     game = scenario.data["game"]
     logs = SunshineLogs(site_config.path("stream_host", "sunshine_log", root))
-    hzd_logs = MangoHudLogs(folder / "logs") if t["reader"] == "hzd_bench" else None
-    results = None
-    if t["reader"] != "hzd_bench":
+    launch_logs = results = None
+    if t["reader"] in LAUNCH_LOGS:
+        launch_logs = MangoHudLogs(folder / "logs", LAUNCH_LOGS[t["reader"]])
+    else:
         results = ResultsFolders(site_config.path("steam", "library", root) / scenario.data["results_dir"])
     code = code_state.code_state()
 
@@ -418,7 +454,9 @@ def plan(root: Path, source: str, done: set[str]) -> tuple[list[Plan], dict[str,
     out = []
     for label, entry in sorted(t["runs"].items()):
         if t["reader"] == "hzd_bench":
-            old = read_hzd(folder, label, hzd_logs)
+            old = read_hzd(folder, label, launch_logs)
+        elif t["reader"] == "acm_bench":
+            old = read_acm(folder, label, launch_logs)
         elif t["reader"] == "cp_bench":
             old = read_cp_bench(folder, bench / t["timelines"], label, results)
         else:
@@ -494,7 +532,7 @@ def plan(root: Path, source: str, done: set[str]) -> tuple[list[Plan], dict[str,
                 seen = [b for b in busy if p.wall_start <= datetime.strptime(day + b, "%Y-%m-%d %H:%M:%S").timestamp()
                         <= p.wall_end]
                 other = {"source": entry["other_load"], "seen_every_5s": seen,
-                         "what": "a pytest, `evalkit run` or llama-server process was running (hzd-rerun.sh)"}
+                         "what": OTHER_LOAD[t["reader"]]}
             notes = dict(p.notes)
             notes["imported"] = {"source": source, "file": old.file.relative_to(folder).as_posix(),
                                  "sha256": _sha(old.file), "label": label, "run": p.rep}

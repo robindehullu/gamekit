@@ -1,0 +1,7 @@
+description: Assassin's Creed Mirage (Steam), run through Proton and Ubisoft Connect
+steam_app_id: 3035570
+process: ACMirage.exe
+close_processes: [ACMirage.exe, upc.exe]   # Ubisoft Connect stays open after the game, and Steam then lists the game as running
+window: '"Assassin.s Creed Mirage"'        # the window title with its quotes, so no longer title matches, for screenshots
+settings_file: steamapps/compatdata/3035570/pfx/drive_c/users/steamuser/Documents/Assassin's Creed Mirage/ACMirage.ini
+settings_format: ini
