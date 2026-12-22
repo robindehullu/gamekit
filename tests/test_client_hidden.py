@@ -12,34 +12,55 @@ START, STOP = client.HiddenStream.start, client.HiddenStream.stop      # before 
 def hidden(tmp_path):
     h = client.HiddenStream.__new__(client.HiddenStream)
     h.display, h.moonlight, h.moonlight_pids = ":9", ["moonlight"], []
-    h.xwayland = h.viewer = h.ping = None
+    h.weston = h.xwayland = h.viewer = h.ping = None
     h.log_path = tmp_path / "moonlight.log"
     return h
 
 
-def test_the_hidden_display_does_not_reset_when_its_last_client_leaves(tmp_path, monkeypatch):
-    """Moonlight opens and closes a connection before Qt opens its own; an X server that resets then refuses Qt."""
+def test_the_display_is_on_an_invisible_screen_and_does_not_reset(tmp_path, monkeypatch):
+    """No window in the user's session. Moonlight opens and closes a connection before Qt opens its own; an X server
+    that resets then refuses Qt."""
     class Started(Exception):
         pass
     calls = []
 
+    class Running:
+        def poll(self):
+            return None
+
     def popen(cmd, **kwargs):
-        calls.append(cmd)
-        raise Started
+        calls.append((cmd, kwargs))
+        if cmd[0] != "weston":
+            raise Started
+        (tmp_path / client.WESTON_SOCKET).touch()
+        return Running()
     h = hidden(tmp_path)
     monkeypatch.setattr(client, "LOG_DIR", tmp_path)
     monkeypatch.setattr(client, "_pids", lambda name: [])
     monkeypatch.setattr(h, "_socket", lambda: tmp_path / "X9", raising=False)
+    monkeypatch.setattr(client.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-1")
     monkeypatch.setattr(client.subprocess, "Popen", popen)
     with pytest.raises(Started):
         START(h, [], "2560x1600", "192.0.2.10", "t")
-    assert calls[0][0] == "Xwayland" and "-noreset" in calls[0]
+    (weston, _), (xwayland, xwayland_kwargs) = calls
+    assert weston[0] == "weston" and "--backend=headless" in weston
+    assert {"--width=2560", "--height=1600"} <= set(weston)
+    assert xwayland[0] == "Xwayland" and "-noreset" in xwayland
+    assert xwayland_kwargs["env"]["WAYLAND_DISPLAY"] == client.WESTON_SOCKET      # never the user's own session
+
+
+def test_a_client_without_weston_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(client.shutil, "which", lambda name: None)
+    with pytest.raises(client.NoWeston, match="apt install weston"):
+        hidden(tmp_path).require_weston()
 
 
 def test_stop_lets_moonlight_print_its_statistics_before_it_closes_the_display(tmp_path):
     """The viewer (`flatpak run`) ends once the Moonlight inside it has; until then its display has to stay."""
     h = hidden(tmp_path)
-    h.xwayland = subprocess.Popen(["sleep", "30"])
+    h.weston, h.xwayland = subprocess.Popen(["sleep", "30"]), subprocess.Popen(["sleep", "30"])
     inner = (f"trap 'sleep 0.5; kill -0 {h.xwayland.pid} && echo statistics; exit 0' TERM; echo ready; "
              "while :; do sleep 0.05; done")
     with open(h.log_path, "w") as log:
@@ -48,7 +69,7 @@ def test_stop_lets_moonlight_print_its_statistics_before_it_closes_the_display(t
     while "ready" not in h.log_path.read_text():
         pass
     h.moonlight_pids = [int((tmp_path / "pid").read_text())]
-    viewer, xwayland = h.viewer, h.xwayland
+    started = h.viewer, h.xwayland, h.weston
     text, ping = STOP(h)
     assert "statistics" in text and ping is None
-    assert viewer.poll() is not None and xwayland.poll() is not None
+    assert all(p.poll() is not None for p in started)

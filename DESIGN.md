@@ -171,7 +171,7 @@ without a stream; some also play a role:
   client can be played there. A machine without `[stream_host]`, or one whose `clients` do not list the profile's
   client, refuses that run before it starts (`stream.StreamNotSetUp`). `lint` does not check stream clients: the
   stream profiles are shared, the roles are per machine.
-- **Stream client** (the Legion 5 Pro, `[stream_client]`): runs Moonlight, in a hidden Xwayland window for
+- **Stream client** (the Legion 5 Pro, `[stream_client]`): runs Moonlight, on an invisible screen for
   benchmarks, and returns Moonlight's statistics. A laptop can be a stream client and a machine that plays its own
   runs at once.
 - **Shared GPU** (the desktop, `[machine] hold = "desk"`): evalkit uses the same GPU, so a run needs the gaming hold
@@ -269,13 +269,15 @@ that got no answer. Moonlight's statistics cover the whole stream, launch and cl
 seconds; its log counts time from its own start, on the client's clock, so it is not cut to the window. Sunshine's
 failed sends are cut to the window, on the desktop's clock.
 
-**The hidden window** (`gamekit/client.py`, from `hidden-stream.sh`): Xwayland on its own display
-(`[stream_client] xwayland_display`, sized to the profile's resolution) and Moonlight in it as an X11 program
-(`[stream_client] moonlight`), so the stream does not take the laptop's screen. COSMIC shows it as a small
-letterboxed viewer; the stream itself is full size. The client refuses to start while a Moonlight it did not start
+**The invisible screen** (`gamekit/client.py`): a headless Weston (no window, no monitor; it draws at 60 Hz on the
+GPU), in it Xwayland on its own display (`[stream_client] xwayland_display`), both sized to the profile's
+resolution, and Moonlight in that as an X11 program (`[stream_client] moonlight`). The user can keep working on the
+client. Until run 74 Xwayland was a visible window in the user's session (from `hidden-stream.sh`). Four short streams
+on 2026-12-22, two each way, gave the same: 60 fps decoded and drawn, 0% lost on the network, 5.1-5.8 ms to draw a
+frame with the window and 5.4-6.0 ms without. A pass whose `client_state` has no `screen` used the window. The client refuses to start while a Moonlight it did not start
 is running, waits for the display before Moonlight starts (the 2026-12-17 22:26 stream failed with "could not
-connect to display :9"), and only stops what it started. `gamekit client run` runs in the client's desktop session
-(a terminal on its screen), since Xwayland needs it.
+connect to display :9"), and only stops what it started. It needs no desktop
+session on the client: `gamekit client run` works over SSH too.
 
 `stream-bitrate.sh` becomes stream profiles that differ in bitrate, one run each; `hzd-rerun.sh` and
 `acm-stream.sh` (wait for a quiet desktop, note other work) are what `run` does per pass already.

@@ -487,7 +487,7 @@ SITE = Obj({
         "desktop_checkout": Str(),              # gamekit's checkout there, where the SSH calls run
         "moonlight": Str(),                     # the command that runs Moonlight as an X11 program
         "moonlight_version": Str(),             # a command whose output is stored with each stream pass
-        "xwayland_display": Str(pattern=r":\d+"),   # the hidden window's own X display
+        "xwayland_display": Str(pattern=r":\d+"),   # the invisible screen's own X display
         "wifi_interface": Str(),                # its access point is stored with each stream pass
     }, required=("name", "desktop_ssh", "desktop_checkout", "moonlight", "moonlight_version", "xwayland_display",
                  "wifi_interface")),

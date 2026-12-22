@@ -249,6 +249,9 @@ class FakeHidden:
     def require_none_running(self):
         pass
 
+    def require_weston(self):
+        pass
+
     def start(self, args, resolution, address, tag):
         self.attempts += 1
         if self.fail:

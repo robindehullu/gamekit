@@ -95,14 +95,16 @@ The client starts it, the desktop plays and stores it. Every pass opens a fresh 
    Not `desk --gaming` on this device: that also opens a Moonlight stream, and `client run` refuses while one is open.
 4. **Check, playing nothing.** `GK run -s <suite> -c <config> -t <stream> --dry-run` (one `-c` per game in the suite)
    lists the passes and every check. No check may say `refuses`, except `sync`: then add `--sync` to the next step.
-5. **Run it** in this device's desktop session, not over SSH into it (the hidden window needs the session's Xwayland).
+5. **Run it** as the user who is logged in on this device; a shell over SSH into it works too.
    It takes several minutes per game, so run it in the background:
 
    ```bash
    cd ~/bench/gamekit && .venv/bin/gamekit client run -s <suite> -c <config> -t <stream>
    ```
 
-   A small letterboxed window is the hidden stream. Leave it alone, and keep the laptop awake and on its charger.
+   The stream opens no window: Moonlight plays on an invisible screen (a headless Weston), so Robin can keep working on
+   this device. Heavy work or downloads here can still cost the stream frames, most of all on Wi-Fi. Keep the laptop
+   awake and on its charger, and don't open Moonlight or `desk` until the run ends.
 6. **Afterwards**, read the run in `/api/run?id=N` (the command prints the run's number), then the stream's statistics
    in each pass. Ask Robin whether to release the hold: `ssh -t desktop .local/bin/desk off --gaming` resumes evalkit's
    queue and closes Steam.
@@ -142,11 +144,12 @@ whether a checkout works.
    gamekit. Compare **both** repos with the desktop's as in step 2 of a stream run. If the desktop is ahead of GitHub or
    has uncommitted changes, tell Robin: they must be committed and pushed there first. Don't copy files across.
 3. Follow "Setting up a machine" in gamekit's README. `site.example.toml` explains every key of `site.toml`.
-4. For stream runs, fill in `[stream_client]` as well. It needs `Xwayland`, and Moonlight paired with the desktop
+4. For stream runs, fill in `[stream_client]` as well. It needs `Xwayland`, `weston`
+   (`sudo apt install weston`, which Robin runs), and Moonlight paired with the desktop
    (`desk setup` pairs it). `.venv/bin/gamekit migrate`, the Steam launch options and `/dev/uinput` are only for runs on
    this device's own GPU.
 
-A Mac cannot be a stream client or play a run: gamekit's hidden window needs Xwayland. Use it to read results.
+A Mac cannot be a stream client or play a run: gamekit's invisible screen needs Weston and Xwayland. Use it to read results.
 
 ## When it refuses
 
@@ -156,6 +159,7 @@ gamekit's `error:` line says what is wrong and usually what to do. Report it as 
 |---|---|
 | a sync is due | add `--sync` |
 | gaming mode is off, or evalkit's queue is not held | step 3 of a stream run |
+| weston is not installed on this client | Robin runs `sudo apt install weston` here |
 | a Moonlight stream is already open on this client | Robin closes it (Ctrl+Alt+Shift+Q) |
 | `the checkouts differ` | step 2 of a stream run |
 | no Sunshine session started | `desk status`: is Sunshine active? Then Moonlight's log in `~/.cache/gamekit-stream/` here |

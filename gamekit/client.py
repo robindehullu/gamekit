@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import time
@@ -20,7 +21,8 @@ from . import code_state, environment, site_config, specs
 POLL_SECONDS = 2
 RETRY_SECONDS = 300          # how long a failing SSH call is tried again before the client gives up
 START_SECONDS = 12           # Moonlight is judged started (or not) this long after it was launched (hidden-stream.sh)
-DISPLAY_SECONDS = 10         # for Xwayland's socket to appear
+DISPLAY_SECONDS = 10         # for Weston's socket, then Xwayland's, to appear
+WESTON_SOCKET = "gamekit-hidden"     # the Wayland display of the client's own invisible screen
 STOP_SECONDS = 15
 LOG_DIR = Path("~/.cache/gamekit-stream").expanduser()   # the client keeps every Moonlight log it made
 
@@ -39,6 +41,10 @@ class MoonlightFailed(RuntimeError):
 
 class MoonlightRunning(RuntimeError):
     """A Moonlight the client did not start is running: the client never touches it."""
+
+
+class NoWeston(RuntimeError):
+    """Weston, which draws the stream on an invisible screen, is not installed on this client."""
 
 
 class NotAStream(RuntimeError):
@@ -101,8 +107,8 @@ def _stop(proc: subprocess.Popen | None, sig=signal.SIGTERM) -> None:
 
 
 class HiddenStream:
-    """Moonlight in a hidden Xwayland window on this client, and a ping to the desktop while it streams. Touches only
-    the processes it started."""
+    """Moonlight on an invisible screen of this client (Xwayland in a headless Weston), and a ping to the desktop while
+    it streams. Opens no window in the user's session. Touches only the processes it started."""
 
     def __init__(self, name: str, root: Path | None = None):
         c = site_config.stream_client(root)
@@ -113,7 +119,7 @@ class HiddenStream:
         self.version_command = c["moonlight_version"]
         self.display = c["xwayland_display"]
         self.wifi_interface = c["wifi_interface"]
-        self.xwayland = self.viewer = self.ping = None
+        self.weston = self.xwayland = self.viewer = self.ping = None
         self.moonlight_pids: list[int] = []
         self.log_path: Path | None = None
 
@@ -121,26 +127,46 @@ class HiddenStream:
         if _pids("moonlight"):
             raise MoonlightRunning("a Moonlight stream is already open on this client; close it first")
 
+    def require_weston(self) -> None:
+        if shutil.which("weston") is None:
+            raise NoWeston("weston is not installed on this client: it draws the stream on an invisible screen "
+                           "(`sudo apt install weston`)")
+
+    def _weston_socket(self) -> Path:
+        return Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / WESTON_SOCKET
+
+    def _wait_socket(self, proc: subprocess.Popen, socket: Path, what: str) -> None:
+        t0 = time.monotonic()
+        while not socket.exists():
+            if proc.poll() is not None or time.monotonic() - t0 > DISPLAY_SECONDS:
+                self.stop()
+                raise MoonlightFailed(f"{what} did not start")
+            time.sleep(0.2)
+
     def _socket(self) -> Path:
         return Path("/tmp/.X11-unix") / f"X{self.display.lstrip(':')}"
 
     def start(self, args: list[str], resolution: str, address: str, tag: str) -> None:
-        """Open the stream; MoonlightFailed when Xwayland or Moonlight is not running START_SECONDS later."""
+        """Open the stream; MoonlightFailed when Weston, Xwayland or Moonlight is not running START_SECONDS later."""
         self.require_none_running()
+        self.require_weston()
         if self._socket().exists():
             raise MoonlightFailed(f"display {self.display} is taken ({self._socket()} exists)")
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self.log_path = LOG_DIR / f"{time.strftime('%F_%H-%M-%S')}-{tag}.log"
+        # The headless backend opens no window: it draws at 60 Hz whatever the user's session shows.
+        width, height = resolution.split("x")
+        self.weston = subprocess.Popen(["weston", "--no-config", "--backend=headless", "--renderer=gl",
+                                        f"--width={width}", f"--height={height}", "--idle-time=0",
+                                        f"--socket={WESTON_SOCKET}"],
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        self._wait_socket(self.weston, self._weston_socket(), "weston")
         # -noreset: Moonlight opens and closes a connection before Qt opens its own. A server that resets when its last
         # client leaves refuses connections meanwhile, and Moonlight then fails to start.
         self.xwayland = subprocess.Popen(["Xwayland", self.display, "-geometry", resolution, "-decorate", "-noreset"],
+                                         env={**os.environ, "WAYLAND_DISPLAY": WESTON_SOCKET},
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        t0 = time.monotonic()
-        while not self._socket().exists():
-            if self.xwayland.poll() is not None or time.monotonic() - t0 > DISPLAY_SECONDS:
-                self.stop()
-                raise MoonlightFailed(f"Xwayland {self.display} did not start")
-            time.sleep(0.2)
+        self._wait_socket(self.xwayland, self._socket(), f"Xwayland {self.display}")
         with open(self.log_path, "w") as log:
             self.viewer = subprocess.Popen([*self.moonlight, *args, "--display-mode", "windowed"],
                                            env={**os.environ, "DISPLAY": self.display}, stdout=log,
@@ -168,11 +194,12 @@ class HiddenStream:
                 pass
         _stop(self.viewer)
         _stop(self.xwayland)
+        _stop(self.weston)
         ping = None
         if self.ping is not None:
             _stop(self.ping, signal.SIGINT)         # SIGINT makes ping print its summary
             ping = parse_ping(self.ping.stdout.read())
-        self.xwayland = self.viewer = self.ping = None
+        self.weston = self.xwayland = self.viewer = self.ping = None
         self.moonlight_pids = []
         text = self.log_path.read_text(errors="ignore") if self.log_path and self.log_path.exists() else ""
         return text, ping
@@ -180,7 +207,9 @@ class HiddenStream:
     def state(self) -> dict:
         """What the desktop stores about this client with each pass."""
         r = subprocess.run(["bash", "-c", self.version_command], capture_output=True, text=True)
-        return {"name": self.name, "code": code_state.code_state(), "moonlight": r.stdout.strip() or None,
+        weston = subprocess.run(["weston", "--version"], capture_output=True, text=True).stdout.strip()
+        return {"name": self.name, "screen": f"{weston} headless", "code": code_state.code_state(),
+                "moonlight": r.stdout.strip() or None,
                 "wifi_bssid": environment.wifi_bssid(self.wifi_interface)}
 
 
@@ -241,6 +270,7 @@ def run(suite: str, configs: list[str], stream_name: str, sync: bool = False, ro
         raise NotAStream(f"stream profile {stream_name} opens no stream: start that run on the desktop")
     hidden = hidden_for(client, root)
     hidden.require_none_running()
+    hidden.require_weston()
     desktop = desktop or Desktop(root)
     args = ["run", "-s", suite, *sum((["-c", c] for c in configs), []), "-t", stream_name, "--detach"]
     started = json.loads(desktop.gamekit(*args, *(["--sync"] if sync else [])).strip().splitlines()[-1])

@@ -407,7 +407,8 @@ def main(argv=None):
             history.ImportTableError, history.SourceMismatch,
             steam.GameAlreadyRunning, steam.GameDidNotClose, stream.StreamDidNotOpen, stream.ClientBusy,
             stream.NoRequest, client.DesktopUnreachable, client.DesktopRefused, client.MoonlightFailed,
-            client.MoonlightRunning, client.NotAStream, runner.RunBusy, runqueue.QueueError, runqueue.QueueWorking,
+            client.MoonlightRunning, client.NotAStream,
+            client.NoWeston, runner.RunBusy, runqueue.QueueError, runqueue.QueueWorking,
             desk.HoldNotTaken, db.MachineMismatch, runner.OnBattery, stream.StreamNotSetUp) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

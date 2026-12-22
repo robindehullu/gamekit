@@ -43,7 +43,7 @@ port = 8003                             # `gamekit dashboard` listens on 127.0.0
 # desktop_checkout = "~/gamekit"        # gamekit's checkout on the stream host
 # moonlight = "flatpak run --nosocket=wayland --socket=x11 --env=SDL_VIDEODRIVER=x11 --env=QT_QPA_PLATFORM=xcb com.moonlight_stream.Moonlight"
 # moonlight_version = "flatpak info com.moonlight_stream.Moonlight"   # its output is stored with each stream pass
-# xwayland_display = ":9"               # the hidden window's own X display
+# xwayland_display = ":9"               # the invisible screen's own X display (needs weston)
 # wifi_interface = "wlan0"              # its access point is stored with each stream pass
 
 # [history]                             # where the results of the scripts before gamekit are (`gamekit import-history`)
