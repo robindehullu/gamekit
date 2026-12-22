@@ -292,8 +292,8 @@ def proof_file(con, root: Path, pass_id: int) -> tuple[Path, str]:
 
 def compute_notice(root: Path, read_gpu) -> dict:
     """Whether the GPU is free for a game, for the line on top of every page: {"hold": {"held", "why"} or None when
-    site.toml names no evalkit queue, "gpu": {"vram_used_mib", "processes": [{pid, type, name, mib}], largest first}
-    or {"error"}}. read_gpu returns what hardware_readings.readings.gpu_processes does."""
+    this machine has no hold ([machine] hold = "none"), "gpu": {"vram_used_mib", "processes": [{pid, type, name,
+    mib}], largest first} or {"error"}}. read_gpu returns what hardware_readings.readings.gpu_processes does."""
     hold = None
     if gaming_hold.configured(root):
         why = gaming_hold.why_not_held(root)

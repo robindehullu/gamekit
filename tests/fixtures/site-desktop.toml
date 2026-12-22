@@ -19,7 +19,7 @@ cyberpunk_2077 = "@TMP@/machine/cyberpunk_2077"
 [gaming_hold]
 desk = "@TMP@/desk/desk"
 desk_state_dir = "@TMP@/desk/desk_state_dir"
-evalkit_run_queue = "@TMP@/desk/evalkit_run_queue"
+evalkit = "@TMP@/desk/evalkit"
 
 [stream_host]
 sunshine_address = "192.0.2.10"

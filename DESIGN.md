@@ -187,12 +187,15 @@ log.
 **How a run gets the GPU: `desk --gaming`** (on a machine with `hold = "desk"`). `gamekit run` checks that
 `desk on --gaming` holds evalkit's queue (models unloaded) and refuses to start otherwise; it never takes or releases
 the hold itself. gamekit's queue (see "The queue") is the one part that takes it, by calling `desk`, never evalkit's
-worker or its queue file, so the two repos are not tied to each other's releases. The check
-(`gamekit/gaming_hold.py`) reads two files and writes none: `desk`'s `on` marker (`[gaming_hold] desk_state_dir`,
-written as the last step of `desk on --gaming`, after the queue is held, the suite has ended and the models are
-unloaded) and evalkit's queue file (`[gaming_hold] evalkit_run_queue`: `paused` true, no item `running`). Either
-missing or not held: `GamingNotHeld`. It does not look at the GPU itself: a model loaded through llama-swap after
-`desk on --gaming` is not seen. The hold is explicit (`hold`), never inferred from missing keys: a desktop whose
+worker or its database, so the two repos are not tied to each other's releases. The check
+(`gamekit/gaming_hold.py`) only reads, two things: `desk`'s `on` marker (`[gaming_hold] desk_state_dir`, written as
+the last step of `desk on --gaming`, after the queue is held, the suite has ended and the models are unloaded) and
+evalkit's queue, through evalkit's own read-only command `evalkit queue list --json` (`[gaming_hold] evalkit`, run as
+a program: gamekit never imports evalkit or opens its database). Held means `paused` true, no item `running` and
+`gpu` null (no evalkit process holds evalkit's GPU lease, a run started by hand included). The marker missing, the
+queue not held, or evalkit not answering (not where site.toml says, hung past 30 s, or refusing, such as a database
+`evalkit migrate` has not brought up to date): `GamingNotHeld`. It does not look at the GPU itself: a model loaded
+through llama-swap after `desk on --gaming` is not seen. The hold is explicit (`hold`), never inferred from missing keys: a desktop whose
 `[gaming_hold]` goes missing is a site.toml error, not a machine without a hold.
 
 **A laptop's own rules.** A run refuses while the machine runs on its battery (`runner.OnBattery`, checked before
@@ -281,7 +284,7 @@ connect to display :9"), and only stops what it started. `gamekit client run` ru
 
 `gamekit queue add -s SUITE -c CONFIG ...` queues a run; `gamekit queue work` takes the gaming hold, plays every
 waiting item in order and releases the hold (`gamekit/runqueue.py`, `gamekit/desk.py`). The queue is
-`data/queue.json`, edited under a lock, like evalkit's.
+`data/queue.json`, edited under a lock.
 
 - **It takes the hold through `desk`, and only gives back what it took.** `work` runs `desk on --gaming`
   ([gaming_hold] desk; on a machine with `hold = "none"` there is no hold and `work` calls no `desk`), which waits for evalkit's running suite to finish (never `--now`: evalkit keeps its running item), unloads the
@@ -347,9 +350,9 @@ their own schedules, and a gamekit change can never take down evalkit's queue or
 exactly two things, both read-only on gamekit's side:
 
 - the `hardware-readings` package (below), a library of its own that neither repo owns;
-- the state of the desktop's compute: `desk`'s `on` marker and evalkit's queue file, read by
+- the state of the desktop's compute: `desk`'s `on` marker and evalkit's queue (`evalkit queue list --json`), read by
   `gamekit/gaming_hold.py` (see "How a run gets the GPU"). gamekit changes it only by calling `desk` from
-  `gamekit queue work` (see "The queue"), never by writing evalkit's files.
+  `gamekit queue work` (see "The queue"), never by writing evalkit's files or database.
 
 **The compute notice** is the only place gamekit shows anything about evalkit. A line on top of gamekit's
 dashboard says whether the GPU is free for a game: the hold (`gaming_hold.py`) and the processes using the GPU with
@@ -442,9 +445,9 @@ numbers from a sampler that quietly stopped.
    (none on the desktop for an agent); a run's live progress (the runs page refreshes every 15 s).
 8. The compute notice in the dashboard: who else is using the GPU, and whether `desk --gaming` holds evalkit's queue:
    made (`views.compute_notice`, `/api/compute`, `dashboard/static/compute.js`; see "Standalone from evalkit"),
-   tested against fake desk and queue files and a fake GPU reading; served on this desktop, where it read the hold
-   and the GPU. It needs no database, refreshes every 30 s while the page is in view, and each refresh runs
-   `nvidia-smi` once, so a dashboard left open during a pass is one more reader beside the sampler. Left: the page has
+   tested against a fake desk state, a fake `evalkit` command and a fake GPU reading; served on this desktop, where it
+   read the hold and the GPU. It needs no database, refreshes every 30 s while the page is in view, and each refresh
+   runs `nvidia-smi` once (and, while gaming mode is on, `evalkit queue list --json` once), so a dashboard left open during a pass is one more reader beside the sampler. Left: the page has
    not been looked at in a browser yet.
 9. gamekit's queue, which takes the gaming hold itself, with its page in gamekit's dashboard: made
    (`gamekit/runqueue.py`, `gamekit/desk.py`, `gamekit queue add|list|remove|work`, `views.queue`, `/api/queue`,

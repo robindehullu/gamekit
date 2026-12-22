@@ -474,8 +474,8 @@ SITE = Obj({
     "gaming_hold": Obj({
         "desk": Str(),                          # `gamekit queue work` calls it to take and release the hold
         "desk_state_dir": Str(),                # desk writes `on` here when `desk on --gaming` is done
-        "evalkit_run_queue": Str(),             # evalkit's queue file; `paused` while desk holds it
-    }, required=("desk", "desk_state_dir", "evalkit_run_queue")),
+        "evalkit": Str(),                       # evalkit's command: `evalkit queue list --json` shows desk's hold
+    }, required=("desk", "desk_state_dir", "evalkit")),
     "stream_host": Obj({
         "sunshine_address": Str(),              # the address a client's Moonlight connects to
         "sunshine_log": Str(),                  # Sunshine's account of each stream session
