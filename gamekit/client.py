@@ -131,7 +131,9 @@ class HiddenStream:
             raise MoonlightFailed(f"display {self.display} is taken ({self._socket()} exists)")
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self.log_path = LOG_DIR / f"{time.strftime('%F_%H-%M-%S')}-{tag}.log"
-        self.xwayland = subprocess.Popen(["Xwayland", self.display, "-geometry", resolution, "-decorate"],
+        # -noreset: Moonlight opens and closes a connection before Qt opens its own. A server that resets when its last
+        # client leaves refuses connections meanwhile, and Moonlight then fails to start.
+        self.xwayland = subprocess.Popen(["Xwayland", self.display, "-geometry", resolution, "-decorate", "-noreset"],
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         t0 = time.monotonic()
         while not self._socket().exists():
@@ -158,6 +160,11 @@ class HiddenStream:
             try:
                 os.kill(pid, signal.SIGTERM)
             except ProcessLookupError:
+                pass
+        if self.viewer is not None and self.moonlight_pids:
+            try:
+                self.viewer.wait(STOP_SECONDS)      # it ends once Moonlight has, after printing its statistics
+            except subprocess.TimeoutExpired:
                 pass
         _stop(self.viewer)
         _stop(self.xwayland)
