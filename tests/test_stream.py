@@ -114,7 +114,7 @@ def test_a_stream_run_opens_and_closes_a_stream_per_pass_and_stores_it(repo):
     rows = con.execute("SELECT * FROM pass ORDER BY id").fetchall()
     assert [r["status"] for r in rows] == ["ok", "ok"] and all(r["invalid_reason"] is None for r in rows)
     s = json.loads(rows[0]["stream_json"])
-    assert s["profile"] == PROFILE and s["client"] == "legion-5pro"
+    assert s["profile"] == PROFILE and s["client"] == "legion-5pro" and s["address"] == "192.0.2.10"
     assert s["sunshine"]["encoder"] == "hevc_nvenc" and s["sunshine"]["bitrate_kbps"] == 26988
     assert s["moonlight"]["decode_fps"] == 59.97 and s["ping"] == PING
     assert s["client_state"]["moonlight"] == "6.2.0"
@@ -159,6 +159,9 @@ DEAD_LOG = MOONLIGHT_LOG.replace("Decoding frame rate: 59.97 FPS", "Decoding fra
     (dict(encoder="h264_nvenc"), "Sunshine encoded with h264_nvenc, the profile wants hevc_nvenc"),
     (dict(report=False), "stream: no report from client legion-5pro"),
     (dict(log="00:00:01 - SDL Info (0): Starting video stream...\n"), "no Moonlight statistics block"),
+    (dict(log=MOONLIGHT_LOG.replace("rtspenc://192.0.2.10", "rtspenc://198.51.100.7")),
+     "Moonlight streamed from 198.51.100.7, the run asked for 192.0.2.10"),
+    (dict(log=MOONLIGHT_LOG.replace("sessionUrl0", "x")), "an address its log does not name"),
     (dict(log=DEAD_LOG), "Moonlight decoded 0.0 fps, under 25: frames did not arrive"),
 ])
 def test_a_stream_that_did_not_hold_makes_the_pass_invalid(repo, client_kw, says):

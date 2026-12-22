@@ -42,6 +42,8 @@ port = 8003                             # `gamekit dashboard` listens on 127.0.0
 # desktop_ssh = "desktop"               # the ssh host (an alias in ~/.ssh/config) of the stream host
 # desktop_checkout = "~/gamekit"        # gamekit's checkout on the stream host
 # moonlight = "flatpak run --nosocket=wayland --socket=x11 --env=SDL_VIDEODRIVER=x11 --env=QT_QPA_PLATFORM=xcb com.moonlight_stream.Moonlight"
+# moonlight_settings = "~/.var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf"
+#                                       # its settings file: each stream uses a private copy, at one address only
 # moonlight_version = "flatpak info com.moonlight_stream.Moonlight"   # its output is stored with each stream pass
 # xwayland_display = ":9"               # the invisible screen's own X display (needs weston)
 # wifi_interface = "wlan0"              # its access point is stored with each stream pass

@@ -54,6 +54,7 @@ These rules are for the desktop, which shares its GPU with evalkit (`[machine] h
 | Reading Sunshine's log: its sessions, and the one open over a pass | `gamekit/collectors/sunshine.py` |
 | A stream pass on the desktop: the client's mailbox, Moonlight's arguments from a profile, judging the stream | `gamekit/stream.py` |
 | The client's side of a stream run: SSH calls to the desktop, the hidden Moonlight window, the ping | `gamekit/client.py` |
+| The private Moonlight settings of one stream: the paired desktop at one address | `gamekit/moonlight_settings.py` |
 | Launching and closing a game through Steam, reading Steam's console log | `gamekit/steam.py` |
 | Writing a game's settings file for a pass (preset, then the config's settings) | `gamekit/game_settings.py` |
 | The env file a Steam launch sources, and MangoHud's logging for a pass | `gamekit/launch_env.py` |

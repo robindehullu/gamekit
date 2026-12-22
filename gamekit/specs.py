@@ -486,11 +486,12 @@ SITE = Obj({
         "desktop_ssh": Str(),                   # the ssh host (an alias in ~/.ssh/config) of the stream host
         "desktop_checkout": Str(),              # gamekit's checkout there, where the SSH calls run
         "moonlight": Str(),                     # the command that runs Moonlight as an X11 program
+        "moonlight_settings": Str(),            # its settings file, copied for each stream (never written)
         "moonlight_version": Str(),             # a command whose output is stored with each stream pass
         "xwayland_display": Str(pattern=r":\d+"),   # the invisible screen's own X display
         "wifi_interface": Str(),                # its access point is stored with each stream pass
-    }, required=("name", "desktop_ssh", "desktop_checkout", "moonlight", "moonlight_version", "xwayland_display",
-                 "wifi_interface")),
+    }, required=("name", "desktop_ssh", "desktop_checkout", "moonlight", "moonlight_settings", "moonlight_version",
+                 "xwayland_display", "wifi_interface")),
     "dashboard": Obj({"port": Int(min=1)}, required=("port",)),        # `gamekit dashboard` on 127.0.0.1
     "history": Obj({                            # the results of the scripts before gamekit (`gamekit import-history`)
         "bench": Str(),                         # the folders imports/<source>.yaml names are under it

@@ -19,8 +19,17 @@ LINES = {
 }
 
 
+SESSION_ADDRESS = re.compile(r"<sessionUrl0>rtsp\w*://(\[[^\]]+\]|[^:/<]+)")
+
+
 class NoStats(ValueError):
     pass
+
+
+def address(text: str) -> str | None:
+    """The desktop's address the stream came from (the session's URL in the log); None when the log names none."""
+    found = SESSION_ADDRESS.findall(text)
+    return found[-1].strip("[]") if found else None
 
 
 def parse(text: str) -> dict:

@@ -16,7 +16,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import code_state, environment, site_config, specs
+from . import code_state, environment, moonlight_settings, site_config, specs
 
 POLL_SECONDS = 2
 RETRY_SECONDS = 300          # how long a failing SSH call is tried again before the client gives up
@@ -116,6 +116,8 @@ class HiddenStream:
             raise NotAStream(f"this machine is stream client {c['name']} ([stream_client] name), not {name}")
         self.name = name
         self.moonlight = shlex.split(c["moonlight"])
+        self.moonlight_settings = Path(c["moonlight_settings"]).expanduser()
+        self.settings_folder: Path | None = None
         self.version_command = c["moonlight_version"]
         self.display = c["xwayland_display"]
         self.wifi_interface = c["wifi_interface"]
@@ -152,6 +154,10 @@ class HiddenStream:
         self.require_weston()
         if self._socket().exists():
             raise MoonlightFailed(f"display {self.display} is taken ({self._socket()} exists)")
+        try:
+            self.settings_folder = moonlight_settings.prepare(self.moonlight_settings, address)
+        except (moonlight_settings.NotPaired, moonlight_settings.DesktopSilent) as e:
+            raise MoonlightFailed(str(e)) from None
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self.log_path = LOG_DIR / f"{time.strftime('%F_%H-%M-%S')}-{tag}.log"
         # The headless backend opens no window: it draws at 60 Hz whatever the user's session shows.
@@ -169,6 +175,7 @@ class HiddenStream:
         self._wait_socket(self.xwayland, self._socket(), f"Xwayland {self.display}")
         with open(self.log_path, "w") as log:
             self.viewer = subprocess.Popen([*self.moonlight, *args, "--display-mode", "windowed"],
+                                           cwd=self.settings_folder,
                                            env={**os.environ, "DISPLAY": self.display}, stdout=log,
                                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         self.ping = subprocess.Popen(["ping", "-q", "-i", "0.25", "-W", "2", address], stdout=subprocess.PIPE,
@@ -195,6 +202,9 @@ class HiddenStream:
         _stop(self.viewer)
         _stop(self.xwayland)
         _stop(self.weston)
+        if self.settings_folder is not None:
+            moonlight_settings.remove(self.settings_folder)
+            self.settings_folder = None
         ping = None
         if self.ping is not None:
             _stop(self.ping, signal.SIGINT)         # SIGINT makes ping print its summary

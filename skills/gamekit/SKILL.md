@@ -93,6 +93,10 @@ The client starts it, the desktop plays and stores it. Every pass opens a fresh 
    ```
 
    Not `desk --gaming` on this device: that also opens a Moonlight stream, and `client run` refuses while one is open.
+   **Which network.** The stream uses `[stream_host] sunshine_address` in the desktop's `site.toml`: the desktop's address
+   on the cable or on Wi-Fi. Ask Robin which one to measure, and before changing it. A pass that streamed from another
+   address is set aside. Each pass stores its `address`: never compare cable and Wi-Fi passes as if they were the same.
+   The dashboard puts both in one row, so compare them by run.
 4. **Check, playing nothing.** `GK run -s <suite> -c <config> -t <stream> --dry-run` (one `-c` per game in the suite)
    lists the passes and every check. No check may say `refuses`, except `sync`: then add `--sync` to the next step.
 5. **Run it** as the user who is logged in on this device; a shell over SSH into it works too.
@@ -162,6 +166,8 @@ gamekit's `error:` line says what is wrong and usually what to do. Report it as 
 | weston is not installed on this client | Robin runs `sudo apt install weston` here |
 | a Moonlight stream is already open on this client | Robin closes it (Ctrl+Alt+Shift+Q) |
 | `the checkouts differ` | step 2 of a stream run |
+| Moonlight streamed from ..., the run asked for ... | the stream took another network: check that `sunshine_address` answers from here |
+| Moonlight on this client is not paired | Robin runs `desk setup` here |
 | no Sunshine session started | `desk status`: is Sunshine active? Then Moonlight's log in `~/.cache/gamekit-stream/` here |
 | another run is playing, or the client serves a run | wait for it; `GK client request <client>` shows it |
 | a stream loses frames | check the desktop's Wi-Fi access point first, before any setting |

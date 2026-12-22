@@ -1,3 +1,4 @@
+00:00:01 - Qt Info: Launch response: "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root status_code=\"200\"><sessionUrl0>rtspenc://192.0.2.10:48010</sessionUrl0><gamesession>1</gamesession></root>\n"
 00:20:01 - SDL Info (0): Starting video stream...
 Decoding frame rate: 59.97 FPS
 Rendering frame rate: 59.66 FPS

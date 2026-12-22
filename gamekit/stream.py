@@ -115,6 +115,7 @@ class Link:
         self.client = profile.data["client"]
         self.mailbox = Mailbox(root, self.client)
         self.seq = 0
+        self.address = None         # the address the open stream was asked to use
 
     def _post(self, want: str, **extra) -> int:
         self.seq += 1
@@ -135,7 +136,7 @@ class Link:
         """Ask the client to open the stream and wait for its session in Sunshine's log; the session's start.
         StreamDidNotOpen when the client reports Moonlight failed, or no session starts within OPEN_SECONDS."""
         posted = self.machine.clock()
-        address = site_config.value("stream_host", "sunshine_address")
+        address = self.address = site_config.value("stream_host", "sunshine_address")
         seq = self._post("open", moonlight=moonlight_args(self.profile.data, address), address=address,
                          resolution=self.profile.data["resolution"])
 
@@ -183,6 +184,10 @@ class Link:
         log_path = pass_dir / f"moonlight-rep{rep}.log"
         log_path.write_text(log_text)
         out["moonlight_log"] = log_path.name
+        out["address"] = used = moonlight.address(log_text)
+        if used != self.address:            # another address can be another network: Wi-Fi instead of the cable
+            invalid.append(f"stream: Moonlight streamed from {used or 'an address its log does not name'}, "
+                           f"the run asked for {self.address}")
         try:
             out["moonlight"] = stats = moonlight.parse(log_text)
         except moonlight.NoStats as e:

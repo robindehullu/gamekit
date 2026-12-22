@@ -279,6 +279,13 @@ is running, waits for the display before Moonlight starts (the 2026-12-17 22:26 
 connect to display :9"), and only stops what it started. It needs no desktop
 session on the client: `gamekit client run` works over SSH too.
 
+**One address, checked.** Moonlight streams from whichever saved address of the desktop answers first, not from the
+one it is given: on 2026-12-22 streams asked for over the cable went over Wi-Fi. So each stream gets a private copy of
+Moonlight's settings with one address in it (`gamekit/moonlight_settings.py`; the user's file, `[stream_client]
+moonlight_settings`, is only read), and `stream.judge` makes a pass invalid when Moonlight's log names another address
+than `[stream_host] sunshine_address`, which must be an IP address. That address decides the network; the pass stores it
+as `address`. Runs 72 and 73 predate the check; their logs name the cable's address in every pass.
+
 `stream-bitrate.sh` becomes stream profiles that differ in bitrate, one run each; `hzd-rerun.sh` and
 `acm-stream.sh` (wait for a quiet desktop, note other work) are what `run` does per pass already.
 

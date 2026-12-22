@@ -33,6 +33,7 @@ desktop_checkout = "~/gamekit"
 moonlight = "moonlight"
 moonlight_version = "moonlight --version"
 xwayland_display = ":9"
+moonlight_settings = "@TMP@/machine/Moonlight.conf"
 wifi_interface = "wlan1"
 
 [dashboard]
