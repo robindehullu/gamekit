@@ -40,6 +40,7 @@ class FakeHorizon:
         self.dies, self.stuck, self.size = dies, stuck, size
         self.now, self.log, self.state = 1000.0, "", None
         self.launched, self.killed, self.inputs = [], [], []
+        self.leftovers_stopped = []
         self.settings_at_launch = self.env_at_launch = None
         self.launch_t = self.route_t = None
         self.log_dir = None
@@ -63,6 +64,9 @@ class FakeHorizon:
         if not self.stuck:
             self.log += f'Game process removed: AppID {self.APP} "x"\n'
             self.state = "closed"
+
+    def stop_leftovers(self, app_id):
+        self.leftovers_stopped.append((app_id, steam.game_running(self.log, app_id)))
 
     def steam_log(self):
         self._advance()
@@ -194,6 +198,7 @@ def test_pass_plays_the_benchmark_through_checked_screens(hzd):
     assert "export MANGOHUD=1" in d.env_at_launch
     assert players_files_are_back(hzd)
     assert any("HorizonZeroDawn.exe" in k for k in d.killed[0])
+    assert d.leftovers_stopped == [(d.APP, False)]      # once, after Steam logged the game removed
     assert abs(len(p.frames_ms) - 175 * 60) <= 2 and max(p.frames_ms) < 20      # the teardown frame is not in it
     assert p.wall_end - p.wall_start == pytest.approx(175)
     # where the teardown frame starts; the log's clock is set by polling its size

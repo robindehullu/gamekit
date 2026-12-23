@@ -45,6 +45,7 @@ class FakeDesktop:
     def __init__(self, results: Path, settings: Path, result_src: Path | None = RESULT, stuck=False):
         self.results, self.settings, self.result_src, self.stuck = results, settings, result_src, stuck
         self.log, self.now, self.launched, self.killed = "", 1000.0, [], []
+        self.leftovers_stopped = []
         self.settings_at_launch = None
 
     def launch(self, app_id, args):
@@ -58,6 +59,9 @@ class FakeDesktop:
         self.killed.append(list(patterns))
         if not self.stuck:
             self.log += f"Game process removed: AppID {APP} \"x\"\n"
+
+    def stop_leftovers(self, app_id):
+        self.leftovers_stopped.append((app_id, steam.game_running(self.log, app_id)))
 
     def steam_log(self):
         return self.log
@@ -103,6 +107,7 @@ def test_pass_runs_the_benchmark_with_the_config_settings_and_puts_the_players_b
     assert p.wall_end - p.wall_start == pytest.approx(64.14, abs=0.01)
     assert p.notes["readout_unchecked"] == []
     assert any("Cyberpunk2077.exe" in k for k in d.killed[0])
+    assert d.leftovers_stopped == [(APP, False)]        # once, after Steam logged the game removed
     assert list(desk["run_dir"].glob("settings-before-*"))
 
 
@@ -142,6 +147,18 @@ def test_game_that_does_not_close_keeps_the_settings_backup(desk):
         desk["play"](d)
     backup = next(desk["run_dir"].glob("settings-before-*"))
     assert backup.read_text() == "the player's own settings"
+
+
+def test_leftovers_are_not_stopped_while_steam_lists_the_game(desk):
+    d = FakeDesktop(desk["results"], desk["settings"], stuck=True)
+    with pytest.raises(steam.GameDidNotClose):
+        desk["play"](d)
+    assert d.leftovers_stopped == []
+
+
+def test_leftovers_are_the_scopes_of_that_app_only():
+    assert steam.leftovers_command(1151640) == ["systemctl", "--user", "kill", "--signal=KILL",
+                                                "app-steam-app1151640-*.scope"]
 
 
 def test_cli_config_with_env_is_refused_until_env_is_applied(desk):

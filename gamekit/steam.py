@@ -24,6 +24,14 @@ def close_patterns(app_id: int, processes: list[str]) -> list[str]:
     return [*processes, f"AppId={app_id}", f"SteamLinuxRuntime.*{app_id}", f"pressure-vessel.*{app_id}", "wineserver"]
 
 
+def leftovers_command(app_id: int) -> list[str]:
+    """Ends the Wine helpers that outlive a closed game (explorer, tabtip, services, ...). Steam starts every launch in a
+    systemd scope of its own, app-steam-app<app id>-<pid>.scope, so this reaches that game's launches and nothing else.
+    The helpers keep their X connections: about 15 per Horizon launch, of the 256 an X server allows. A full server
+    lets no game open a window."""
+    return ["systemctl", "--user", "kill", "--signal=KILL", f"app-steam-app{app_id}-*.scope"]
+
+
 class Desktop:
     """The real desktop: Steam, its log, the processes and the clock. Tests pass a fake with the same methods."""
 
@@ -34,6 +42,9 @@ class Desktop:
     def kill(self, patterns: list[str]) -> None:
         for p in patterns:
             subprocess.run(["pkill", "-KILL", "-f", p], check=False)     # exit 1 = nothing matched
+
+    def stop_leftovers(self, app_id: int) -> None:
+        subprocess.run(leftovers_command(app_id), check=False, capture_output=True)   # it fails when none is left
 
     def steam_log(self) -> str:
         return site_config.path("steam", "console_log").read_text(errors="ignore")
@@ -64,12 +75,14 @@ def refuse_if_running(desktop, app_id: int) -> None:
 
 
 def close(desktop, app_id: int, processes: list[str]) -> None:
-    """Kill the game and what its launch left, until Steam logs it removed (a launch before that is dropped)."""
+    """Kill the game and what its launch left, until Steam logs it removed (a launch before that is dropped); then
+    the helpers that outlive it."""
     patterns = close_patterns(app_id, processes)
     t0 = desktop.clock()
     while True:
         desktop.kill(patterns)
         if not game_running(desktop.steam_log(), app_id):
+            desktop.stop_leftovers(app_id)
             return
         if desktop.clock() - t0 > CLOSE_SECONDS:
             raise GameDidNotClose(f"Steam still lists app {app_id} after {CLOSE_SECONDS:.0f} s; the player's files "

@@ -29,6 +29,7 @@ def no_real_desktop(monkeypatch):
                                 "pass a fake")
     monkeypatch.setattr(steam.Desktop, "launch", refuse)
     monkeypatch.setattr(steam.Desktop, "kill", refuse)
+    monkeypatch.setattr(steam.Desktop, "stop_leftovers", refuse)
     monkeypatch.setattr(vinput.Input, "__init__", refuse)
     monkeypatch.setattr(drivers, "play", refuse)
     monkeypatch.setattr(client.Desktop, "gamekit", refuse)          # no SSH to the desktop
