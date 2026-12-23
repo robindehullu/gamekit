@@ -135,7 +135,7 @@ database, so read it with `.venv/bin/gamekit dashboard` here, not on the desktop
 
 - It refuses on battery: plug in the charger.
 - Some scenarios fit one screen size only (`screen_size` in `scenarios/<game>/<route>/scenario.yaml`). On another size
-  the pass stops before any input.
+  the game is started once more, then the pass stops before any input.
 - A pass during which the NVIDIA GPU sat idle is invalid: the game ran on the integrated GPU.
 
 ## Set this device up

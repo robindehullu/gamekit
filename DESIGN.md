@@ -98,10 +98,12 @@ A scenario also says how the end of the route is found (`end`) and how many seco
 - `vram_drop` (Horizon): VRAM falls back to menu level; the teardown frame nearest that drop is the end, and the
   `measure_seconds` before it are measured.
 - `results_screen` (Mirage): VRAM stays up and the results screen leaves no mark in the frame log, so the window is
-  counted from the start: the last frame over 60 ms within 30 s of the last input ends the loading, and the window
-  starts `skip_seconds` after it. The time from there to the results screen must be within `route_seconds`. Why: on
-  the two streamed passes of 2026-12-17 that ran at 19 fps, the old script took a slow frame of the route for the end
-  of the loading; they miss that range (93.7 and 90.0 s; undisturbed passes take 95.1 to 95.9 s).
+  counted from the start: of the frames over 60 ms within 30 s of the last input, the last one from which the results
+  screen took `route_seconds` ends the loading, and the window starts `skip_seconds` after it. A route may measure up
+  to 1 s under the shortest time, because the driver looks for the results screen about once a second. Why: a slow
+  frame of the route itself can come after the loading's last one (61 and 64 ms on two passes of 2026-12-23, 5 and 8 s
+  into the route); it must neither move the window nor fail the pass. A later frame at least as long as the loading's
+  fails the pass: on a route cut short it could be the real end of the loading.
 
 **The log's clock.** MangoHud writes its log in blocks of about 64 KB, 19 s of frames at 60 fps, so the last line of a
 running game's log is usually old. The `menu` driver waits for the next block after the results screen and sets the

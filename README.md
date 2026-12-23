@@ -49,7 +49,7 @@ On a Linux machine with an NVIDIA GPU (a laptop with hybrid graphics included), 
    file being the one `[launch_env_files]` names for it. Without the file the game launches as usual.
 4. The `menu` driver injects input through `/dev/uinput`: your user needs write access to it (a udev rule, or the
    `input` group on some distributions). Its scenarios are made for one screen size (`screen_size`); a game window of
-   another size stops the pass before any input.
+   another size is closed and started once more, then stops the pass before any input.
 5. `.venv/bin/gamekit migrate` creates this machine's database, `gamekit lint`, `gamekit environment` (shows the
    machine, CPU, power and platform profile a run records), then `gamekit run ... -t no-stream --dry-run`.
 

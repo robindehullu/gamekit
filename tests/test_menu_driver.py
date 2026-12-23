@@ -303,8 +303,9 @@ class FakeMirage(FakeHorizon):
     APP, SCREENS = 3035570, paths.CHECKOUT / "scenarios/assassins_creed_mirage/builtin_benchmark/screens"
     LOAD, ROUTE, BLOCK = 9.0, 95.5, 11.0
 
-    def __init__(self, *a, slow_frame=None, loading_frames=True, splash=10.0, **kw):
+    def __init__(self, *a, slow_frame=None, slow_ms=200.0, loading_frames=True, splash=10.0, small_launches=0, route=ROUTE, **kw):
         super().__init__(*a, **kw)
+        self.small_launches, self.ROUTE, self.slow_ms = small_launches, route, slow_ms
         self.slow_frame, self.loading_frames, self.splash = slow_frame, loading_frames, splash
         self.shots = []
 
@@ -315,6 +316,8 @@ class FakeMirage(FakeHorizon):
             return None
         if self.state == "launching":
             return Image.new("RGB", (800, 450)) if self.now > self.launch_t + 20 - self.splash else None
+        if len(self.launched) <= self.small_launches:
+            return Image.new("RGB", (1280, 720))
         return self._image(self.state if self.state in self.sc["screens"] else None)
 
     def click(self, x, y):
@@ -343,22 +346,23 @@ class FakeMirage(FakeHorizon):
             self._write_log()
 
     def _write_log(self):
-        """100 fps, with 200 ms frames that end 3 s into the loading and at its end, and one `slow_frame` s later."""
+        """100 fps, with 200 ms frames that end 3 s into the loading and at its end, and one of `slow_ms` that ends
+        `slow_frame` s later."""
         start = self.launch_t + 19
         marks = []
         if self.route_t is not None:
             loaded = self.route_t + self.LOAD - start
-            marks = [loaded - 6, loaded] if self.loading_frames else []
-            marks += [loaded + self.slow_frame] if self.slow_frame else []
+            marks = [(loaded - 6, 200.0), (loaded, 200.0)] if self.loading_frames else []
+            marks += [(loaded + self.slow_frame, self.slow_ms)] if self.slow_frame else []
         lines, e = ["os,cpu,gpu", "Ubuntu,i5-14400F,RTX 3090", "fps,frametime,cpu_load,elapsed"], 0.0
         while e < self._blocks() * self.BLOCK - 0.02:
-            ft = 200.0 if marks and e + 0.2 >= marks[0] else 10.0
-            if ft == 200.0:
-                marks.pop(0)
+            ft = 10.0
+            if marks and e + marks[0][1] / 1000 >= marks[0][0]:
+                ft = marks.pop(0)[1]
             e += ft / 1000
             lines.append(f"100,{ft},40,{int(e * 1e9)}")
         self.log_dir.mkdir(parents=True, exist_ok=True)
-        (self.log_dir / "ACMirage_2026-12-17_20-00-00.csv").write_text("\n".join(lines) + "\n100,10.0,40,12")
+        (self.log_dir / f"ACMirage_2026-12-17_20-00-0{len(self.launched)}.csv").write_text("\n".join(lines) + "\n100,10.0,40,12")
 
 
 @pytest.fixture
@@ -395,14 +399,17 @@ def test_mirage_is_measured_from_the_end_of_its_loading(mirage):
     assert p.wall_start == pytest.approx(d.route_t + 9 + 5, abs=menu.LOG_POLL_SECONDS + 0.2)
     assert p.wall_end - p.wall_start == pytest.approx(85)
     assert not [t for t in d.shots if d.route_t < t < p.wall_end]  # a screenshot can cost frames
+    assert "relaunched" not in p.notes
     assert p.notes["loading_seconds"] == pytest.approx(9, abs=0.3) and 95 < p.notes["route_seconds"] < 98
     assert screen.shows(Image.open(p.proof), mirage["scen"]["screens"]["results"]["region"],
                         screen.load_reference(FakeMirage.SCREENS / "results.png"))
 
 
 @pytest.mark.parametrize("what, error", [
-    (dict(slow_frame=15.0), menu.BenchmarkNotProven),           # a slow frame of the route is the last long one
     (dict(loading_frames=False), menu.BenchmarkNotProven),
+    (dict(loading_frames=False, slow_frame=15.0), menu.BenchmarkNotProven),     # a slow frame of the route is no loading
+    (dict(slow_frame=15.0), menu.BenchmarkNotProven),           # as long as the loading's own: which one ends it?
+    (dict(route=88.0), menu.BenchmarkNotProven),                                # a route cut short
     (dict(results=False), menu.NoEnd),
     (dict(dies=True), menu.GameDied),
     (dict(splash=15.0, main_screen=True, size=(1920, 1080)), menu.WrongWindowSize),
@@ -412,6 +419,43 @@ def test_a_mirage_pass_that_is_not_as_usual_fails(mirage, what, error):
     with pytest.raises(error):
         mirage["play"](d)
     assert d.killed and players_files_are_back(mirage)
+
+
+@pytest.mark.parametrize("after", [4.7, 8.0, 15.0])
+def test_a_slow_frame_of_the_route_is_not_the_end_of_the_loading(mirage, after):
+    d = mirage["fake"](slow_frame=after, slow_ms=64.0)
+    p = mirage["play"](d)
+    assert p.wall_start == pytest.approx(d.route_t + 9 + 5, abs=menu.LOG_POLL_SECONDS + 0.2)
+    assert max(p.frames_ms) == (64.0 if after > 5 else 10.0)       # a stutter in the window is part of the result
+
+
+def test_the_route_may_measure_a_look_shorter_than_its_shortest_time():
+    def rows(route):
+        return [(100.0 - route, 200.0)]
+    assert menu._loading_end(rows(93.3), 0.0, 100.0, [94, 100]) == (pytest.approx(6.7), pytest.approx(93.3))
+    with pytest.raises(menu.BenchmarkNotProven):
+        menu._loading_end(rows(92.9), 0.0, 100.0, [94, 100])
+
+
+def test_a_game_that_opens_in_a_small_window_is_started_once_more(mirage):
+    d = mirage["fake"](small_launches=1)
+    p = mirage["play"](d)
+    assert len(d.launched) == 2 and len(d.killed) == 2
+    assert d.inputs == [("keys", ["space"], "title"), ("click", BENCHMARK_CLICK, "main"),
+                        ("keys", ["space"], "confirm"), ("close_input", None, "results")]      # none in the small window
+    assert "AdaptiveQuality=0" in d.settings_at_launch
+    assert p.notes["relaunched"].startswith("the game window is 1280x720")
+    assert p.notes["mangohud_log"].endswith("-02.csv")              # the second launch's log is measured
+    assert list(mirage["run_dir"].glob("mangohud-rep0-small-window/*-01.csv"))      # the first one's is kept
+    assert players_files_are_back(mirage)
+
+
+def test_a_game_that_stays_in_a_small_window_fails_after_two_launches(mirage):
+    d = mirage["fake"](small_launches=9)
+    with pytest.raises(menu.WrongWindowSize):
+        mirage["play"](d)
+    assert len(d.launched) == 2 and [i for i in d.inputs if i[0] != "close_input"] == []
+    assert steam.game_running(d.log, d.APP) is False and players_files_are_back(mirage)
 
 
 def test_mirages_screens_are_told_apart():

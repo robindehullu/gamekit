@@ -12,7 +12,9 @@ One pass, one launch:
    (`gamekit/game_settings.py`) and the launch env: the config's `env` plus MangoHud logging into the run folder
    (`gamekit/launch_env.py`).
 3. Launch through Steam and play the scenario's `start` steps. When the first screen shows, the MangoHud log must
-   exist: without it the launch did not read the env file, and no input is sent.
+   exist: without it the launch did not read the env file, and no input is sent. A game that opens in a window of
+   another size and stays there is closed and launched once more: Mirage sometimes stays at 1280x720 with 2560x1600 in
+   its settings. No input was sent and nothing measured by then; the pass notes it (`relaunched`).
 4. The route's end, within the scenario's `timeout_seconds`, is what the scenario's `end` says:
    - `vram_drop`: VRAM falls back to menu level (more than VRAM_DROP_MIB below its peak, after MIN_ROUTE_SECONDS). Then
      the results screen must show.
@@ -25,9 +27,10 @@ One pass, one launch:
    - `vram_drop`: the route ends at the teardown frame, the longest frame within END_SEARCH of the VRAM drop. The window
      is the scenario's `measure_seconds` before it.
    - `results_screen`: the results screen leaves no mark in the log, so the window is counted from the start of the
-     route: the last frame over LOADING_FRAME_MS within LOADING_SEARCH_SECONDS of the last input ends the loading. The
-     window is `measure_seconds` long and starts `skip_seconds` after it. From that frame to the results must take the
-     scenario's `route_seconds`: on a disturbed pass a slow frame of the route itself can pass for the loading's.
+     route: of the frames over LOADING_FRAME_MS within LOADING_SEARCH_SECONDS of the last input, the last one from
+     which the results took the scenario's `route_seconds` ends the loading. A later one that is shorter is a slow
+     frame of the route itself; one as long could be the loading's end on a route cut short, so the pass fails. The
+     window is `measure_seconds` long and starts `skip_seconds` after the loading.
 
 MangoHud writes the log in blocks of about 64 KB (19 s at 60 fps), so its last line is usually old. The log's clock is
 set against the wall clock just after a block was written, when its last line is new; that block also holds the end of
@@ -50,6 +53,7 @@ RESULTS_SECONDS = 30.0        # how long the results screen may take to show
 END_SEARCH = (-12.0, 4.0)     # seconds around the VRAM drop where the teardown frame is looked for
 LOADING_FRAME_MS = 60.0       # a frame this long after the last input belongs to the loading screen
 LOADING_SEARCH_SECONDS = 30.0 # how long after the last input the loading is looked for
+ROUTE_LOOK_SECONDS = 1.0      # looks for the results screen are this far apart: a route can measure that much shorter
 LOG_POLL_SECONDS = 0.1        # between looks at the log's size: how far off the log's clock can be
 LOG_GROW_SECONDS = 60.0       # how long MangoHud may take to write its next block
 WRONG_SIZE_SECONDS = 30.0     # how long a window of another size may show (a splash screen) before the pass stops
@@ -136,11 +140,15 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desk
     variables = launch_env.merge(config.get("env") or {},
                                  launch_env.mangohud(run_dir / f"mangohud-rep{rep}.conf", log_dir))
     proof = run_dir / "proof" / f"rep{rep}-results.png"
+
+    def close() -> None:
+        steam.close(desktop, app, game.get("close_processes", [game["process"]]))
+
     try:
         launch_env.write(env_file, variables, env_backup, f"pass {rep} of {scenario['id']}")
         game_settings.write(game["settings_format"], config, root, settings)
         try:
-            desktop.launch(app, [])
+            relaunched = _launch(desktop, app, scenario, refs, log_dir, run_dir, rep, close)
             route_start = _start(desktop, scenario, refs, log_dir, run_dir, rep)
             if scenario["end"] == "vram_drop":
                 ended, peak = _wait_for_drop(desktop, app, route_start, float(scenario["timeout_seconds"]))
@@ -154,7 +162,7 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desk
             rows, log_to_wall = _settled_rows(desktop, log)
         finally:
             desktop.close_input()
-            steam.close(desktop, app, game.get("close_processes", [game["process"]]))
+            close()
             shutil.copyfile(settings_backup, settings)
     finally:
         launch_env.restore(env_file, env_backup)
@@ -169,6 +177,8 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desk
         start = loaded + float(scenario["skip_seconds"])
         end = start + want
         marks = dict(loading_seconds=round(loaded + log_to_wall - route_start, 1), route_seconds=round(route, 1))
+    if relaunched:
+        marks["relaunched"] = relaunched
     if rows[0][0] > start:
         raise BenchmarkNotProven(f"{log.name}: the log starts {end - rows[0][0]:.0f} s before the window's end, "
                                  f"the window is {want:.0f} s")
@@ -179,6 +189,24 @@ def play(scenario: dict, game: dict, config: dict, run_dir: Path, rep: int, desk
                    start_to_window_seconds=round(start + log_to_wall - route_start, 1),
                    readout_unchecked=[c["what"] for c in config.get("readout", [])]),
     )
+
+
+def _launch(desktop, app: int, scenario: dict, refs: dict, log_dir: Path, run_dir: Path, rep: int, close) -> str | None:
+    """Launch the game and wait for its first screen; launch it once more when its window stays another size. Returns
+    why it was launched again, or None. The first launch's MangoHud log moves to a folder of its own."""
+    first = scenario["start"][0]
+    desktop.launch(app, [])
+    try:
+        _wait_for(desktop, scenario, refs, first["shows"], float(first["timeout_seconds"]), run_dir, rep)
+        return None
+    except WrongWindowSize as e:
+        why = str(e)
+    close()
+    log_dir.rename(log_dir.with_name(f"{log_dir.name}-small-window"))
+    log_dir.mkdir()
+    desktop.launch(app, [])
+    _wait_for(desktop, scenario, refs, first["shows"], float(first["timeout_seconds"]), run_dir, rep)
+    return why
 
 
 def _start(desktop, scenario: dict, refs: dict, log_dir: Path, run_dir: Path, rep: int) -> float:
@@ -324,14 +352,21 @@ def _route_end(rows: list[tuple[float, float]], drop: float) -> tuple[float, flo
 
 def _loading_end(rows: list[tuple[float, float]], t0: float, results: float, route_seconds: list) -> tuple[float, float]:
     """(end of the loading in log seconds, seconds from there to the results screen), from the last input and the
-    results screen in log seconds."""
-    long = [e for e, ft in rows if t0 < e < t0 + LOADING_SEARCH_SECONDS and ft > LOADING_FRAME_MS]
+    results screen in log seconds: the last long frame from which the route took its usual time."""
+    long = [(e, ft) for e, ft in rows if t0 < e < t0 + LOADING_SEARCH_SECONDS and ft > LOADING_FRAME_MS]
     if not long:
         raise BenchmarkNotProven(f"no frame over {LOADING_FRAME_MS:.0f} ms within {LOADING_SEARCH_SECONDS:.0f} s of the "
                                  "last input: the end of the loading is not in the MangoHud log")
-    route, (low, high) = results - long[-1], route_seconds
-    if not low <= route <= high:
-        raise BenchmarkNotProven(f"the results screen showed {route:.1f} s after the loading, the route takes {low} to "
-                                 f"{high} s: that long frame was not the end of the loading, or the route did not run "
-                                 "as usual")
-    return long[-1], route
+    low, high = route_seconds
+    fits = [(e, ft) for e, ft in long if low - ROUTE_LOOK_SECONDS <= results - e <= high]
+    if not fits:
+        raise BenchmarkNotProven(f"the results screen showed {results - long[0][0]:.1f} to {results - long[-1][0]:.1f} s after "
+                                 f"the {len(long)} long frame(s) near the loading, the route takes {low} to {high} s: the "
+                                 "loading's end is not among them, or the route did not run as usual")
+    end, end_ms = fits[-1]
+    later = [(e, ft) for e, ft in long if e > end and ft >= end_ms]
+    if later:
+        e, ft = later[-1]
+        raise BenchmarkNotProven(f"a {ft:.0f} ms frame came {e - end:.1f} s after the {end_ms:.0f} ms frame that fits the "
+                                 "end of the loading: either can be it, so the route's start is not known")
+    return end, results - end
