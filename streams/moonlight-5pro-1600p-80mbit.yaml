@@ -1,0 +1,7 @@
+description: Moonlight on the Legion 5 Pro at 80 Mbit/s, otherwise as moonlight-5pro-1600p-35mbit
+client: legion-5pro
+resolution: 2560x1600
+fps: 60
+bitrate_kbps: 80000
+codec: HEVC
+options: [--no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]
