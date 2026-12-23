@@ -11,7 +11,8 @@ Same spirit as evalkit's NAMING.md: a name says what the thing is, for someone w
   otherwise name the place and what happens there (`meridian_idle_camera`).
 - **Configs**: `<game>-<what differs>`: `horizon-zero-dawn-dlaa-cap60`, `cyberpunk-2077-rt-ultra-dlss-auto-cap60`.
   Every config starts with its game's name with `-` for `_`.
-- **Streams**: `no-stream`, or `moonlight-<client>-<resolution>-<bitrate>`: `moonlight-5pro-1600p-35mbit`.
+- **Streams**: `no-stream`, or `moonlight-<client>-<resolution>-<bitrate>`: `moonlight-5pro-1600p-35mbit`. A stream
+  that is not 60 fps says so before the bitrate: `moonlight-5pro-1600p-120fps-80mbit`.
 - **Machines** (`[machine] name` in site.toml) and **clients**: kebab-case, after the device: `desktop`,
   `legion-5pro`. A machine keeps its name: its runs and its database carry it.
 - **Suites**: what they measure: `stream-check`, `stream-cost`.

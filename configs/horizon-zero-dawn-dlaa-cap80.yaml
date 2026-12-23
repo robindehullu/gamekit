@@ -1,0 +1,10 @@
+description: As horizon-zero-dawn-dlaa-cap60 with the VKD3D cap at 80 fps - all Ultra, DLAA through DLSS 310, V-sync off
+game: horizon_zero_dawn
+preset_file: presets/horizon_zero_dawn/ultra-dlss-balanced.ini   # graphicsconfig.ini, whole: the player's settings, V-sync on
+settings:                         # written into the preset for a pass
+  Vsync: "False"
+env:
+  VKD3D_FRAME_RATE: "80"
+  DXVK_NVAPI_DRS_NGX_DLAA_OVERRIDE: dlaa_on
+  DXVK_NVAPI_DRS_NGX_DLSS_SR_MODE: dlaa
+# readout: none written yet; see horizon-zero-dawn-dlaa-cap60.

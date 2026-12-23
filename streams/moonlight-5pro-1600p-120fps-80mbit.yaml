@@ -1,0 +1,7 @@
+description: Moonlight on the Legion 5 Pro at 120 fps and 80 Mbit/s; needs the desktop screen at 120 Hz, or half the frames are repeats
+client: legion-5pro
+resolution: 2560x1600
+fps: 120
+bitrate_kbps: 80000
+codec: HEVC
+options: [--no-vsync, --no-frame-pacing, --no-yuv444, --no-absolute-mouse]

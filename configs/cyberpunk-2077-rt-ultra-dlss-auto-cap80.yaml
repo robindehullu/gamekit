@@ -1,0 +1,5 @@
+description: As cyberpunk-2077-rt-ultra-dlss-auto-cap60 with the limit at 80 fps - 2560x1600, RT lighting Ultra, DLSS Auto (Balanced), own 80 fps limiter, V-sync off
+game: cyberpunk_2077
+preset_file: presets/cyberpunk_2077/rt-ultra-dlss-auto-cap80.json   # the cap60 preset with MaximumFPS_Value 80, whole
+env: {}
+# readout: none written yet; see cyberpunk-2077-rt-ultra-dlss-auto-cap60.
