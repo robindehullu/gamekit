@@ -18,7 +18,7 @@ Scaffold. What works now: the spec files, their schemas and checks (`lint`), ver
 preset and reference images), the database and its numbered migrations (`migrate`), recording the spec versions
 (`sync`, skipped when nothing changed), the checks `run` makes before it plays (database, sync, `desk --gaming` hold),
 the code state and the environment snapshot a run records (`environment`), the frame-time metrics (ported from
-`~/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers, and the `cli` driver that plays one
+`~/projects/bench/bin/benchlib.py`), the MangoHud, Moonlight and Cyberpunk results readers, and the `cli` driver that plays one
 Cyberpunk benchmark pass, and the `menu` driver that plays one Horizon Zero Dawn or Assassin's Creed Mirage benchmark pass through its menus,
 and `run`, which plays a suite's passes and writes the run, its passes, their frame times and
 metrics, and `recompute`, which adds the metrics a new metrics version is missing, and stream runs: `gamekit client run` on

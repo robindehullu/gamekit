@@ -115,7 +115,7 @@ A config may name files: its `preset_file` (the game's whole settings file, `pre
 its screenshot readouts (`readouts/`). They live in the repo, and their content is hashed into the config's version
 (`Spec.files`), so editing a preset makes a new config version instead of changing what an old one meant. A path
 outside those folders is a lint error. Why: `cyberpunk-2077-rt-ultra-dlss-auto-cap60` used to point at
-`~/bench/presets/cp2077-QhU.json`, and an edit there changed no version.
+`~/projects/bench/presets/cp2077-QhU.json`, and an edit there changed no version.
 
 ## Spec schemas
 
@@ -388,7 +388,7 @@ different access points.
 
 ## Hardware readings: one package shared with evalkit
 
-Both repos read the hardware through one package, `hardware-readings` (`~/bench/hardware-readings`, imported as
+Both repos read the hardware through one package, `hardware-readings` (`~/projects/hardware-readings`, imported as
 `hardware_readings`): `readings` is the only caller of `nvidia-smi` and the only reader of `/proc`, hwmon and
 cpufreq, and `sampler.Sampler` samples the GPU and the CPU once a second during a pass. Why one package rather than
 a copy: a readout that changes (a driver that prints another column) is then fixed once, which is why evalkit gave
@@ -410,11 +410,11 @@ numbers from a sampler that quietly stopped.
 2. Cyberpunk `cli` driver from `cp2077-bench.py` + `cp2077-stream-run.py`: made (`gamekit/drivers/cli.py`, tested
    against a fake desktop, not yet on the real game). It refuses to start while Steam lists the game, plays one pass
    with the config's `preset_file` and puts the player's settings back. Left: a config's `env` (the launch goes
-   through Steam, whose launch options run `~/bench/bin/game-wrap.sh` with `~/bench/cp2077/env.sh`, outside this
+   through Steam, whose launch options run `~/projects/bench/bin/game-wrap.sh` with `~/projects/bench/cp2077/env.sh`, outside this
    repo, so that file's variables are not recorded yet), and the readout checks, which are listed per pass as
    unchecked.
 3. Horizon `menu` driver from `hzd-bench.py`: made (`gamekit/drivers/menu.py`, tested against a fake desktop, not
-   yet on the real game). The screen references are crops of `~/bench/hzd/ref/*.png` in the scenario's `screens/`;
+   yet on the real game). The screen references are crops of `~/projects/bench/hzd/ref/*.png` in the scenario's `screens/`;
    each matches its own old screenshot fully and the others at most 7%. The settings come from
    `presets/horizon_zero_dawn/ultra-dlss-balanced.ini` (the old `base.ini`) with the config's `Vsync: False`, and the
    config's `env` goes through the launch env file. The end is the longest frame within 12 s before and 4 s after
@@ -440,11 +440,11 @@ numbers from a sampler that quietly stopped.
 5. `gamekit client run` on the client, and the stream profile (from `hidden-stream.sh`, `stream-bitrate.sh`): made
    (`gamekit/stream.py`, `gamekit/client.py`, `gamekit/collectors/sunshine.py`; see "Stream runs"), tested against a
    fake client, desktop and Sunshine log; the Sunshine reader also read the desktop's real log. Not yet run on the
-   5 Pro. A copy of its scripts as they were is in `~/bench/stream-tuning/laptop/`. Left: gamekit on the 5 Pro
+   5 Pro. A copy of its scripts as they were is in `~/projects/bench/stream-tuning/laptop/`. Left: gamekit on the 5 Pro
    (a checkout of both repos and `uv sync`), the first real stream run, and Moonlight's per-event drops ("Network
    dropped N frames") cut to the measured seconds, which needs the client's clock against the desktop's.
-6. Import the existing JSON results (`~/bench/hzd/runs`, `~/bench/acmirage/runs`, `~/bench/cp2077/runs`,
-   `~/bench/stream-tuning`) as
+6. Import the existing JSON results (`~/projects/bench/hzd/runs`, `~/projects/bench/acmirage/runs`, `~/projects/bench/cp2077/runs`,
+   `~/projects/bench/stream-tuning`) as
    `provenance: imported:<source>`, never rerunnable: made (`gamekit import-history`, `gamekit/history.py`, tested
    against fake sources; dry-run against the real ones). See "Imported results".
 7. gamekit's own dashboard (`gamekit dashboard`, see "The dashboard"): made (`gamekit/views.py`,

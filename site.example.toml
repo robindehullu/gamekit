@@ -49,7 +49,7 @@ port = 8003                             # `gamekit dashboard` listens on 127.0.0
 # wifi_interface = "wlan0"              # its access point is stored with each stream pass
 
 # [history]                             # where the results of the scripts before gamekit are (`gamekit import-history`)
-# bench = "~/bench"                     # the folders imports/<source>.yaml names are under it
+# bench = "~/projects/bench"                     # the folders imports/<source>.yaml names are under it
 # access_points = [                     # the access points [machine] wifi_interface was on, each from its time on
 #   {from = "2026-01-01 00:00:00", bssid = "02:00:00:00:00:01", name = "strong"},
 # ]

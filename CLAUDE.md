@@ -3,7 +3,7 @@
 gamekit benchmarks games on Linux machines (the desktop, laptops), played locally or streamed through
 Sunshine/Moonlight. Read README.md (how
 to use it), DESIGN.md (concepts and why) and NAMING.md before changing behaviour. It is modelled on evalkit
-(`~/bench/evalkit`): when in doubt, do what evalkit's CLAUDE.md says.
+(`~/projects/evalkit`): when in doubt, do what evalkit's CLAUDE.md says.
 
 ## Commands
 
@@ -66,7 +66,7 @@ These rules are for the desktop, which shares its GPU with evalkit (`[machine] h
 | What the dashboard shows: which passes a comparison counts, its metrics version, access points, a pass's page, the queue | `gamekit/views.py` |
 | Serving the dashboard (routes, local host names only, read-only, errors as status codes) | `gamekit/dashboard.py`; the page is `dashboard/` |
 | Names | NAMING.md, checked by `gamekit/specs.py` (`lint`) |
-| Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/bench/hardware-readings`) |
+| Hardware readings (`nvidia-smi`, `/proc`, hwmon, cpufreq) and the sampler | the `hardware-readings` package (`~/projects/hardware-readings`) |
 | Which code produced a run (commit, dirty, sha of the uncommitted diff) | `gamekit/code_state.py` |
 | What a run ran on (driver, Proton, game builds, DLSS DLLs, MangoHud, kernel, access point) | `gamekit/environment.py` |
 | Whether `desk on --gaming` holds evalkit's queue (read only); none on a machine with `hold = "none"` | `gamekit/gaming_hold.py` |
