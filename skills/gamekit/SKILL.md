@@ -44,15 +44,21 @@ GK() { ssh desktop "cd ~/bench/gamekit && .venv/bin/gamekit $*"; }
 
 ## Read results
 
-Start the dashboard on the desktop through a tunnel (read-only). It runs until you stop it, so run it in the background.
-`-tt` makes it stop on the desktop too when you stop it here:
+In gamekit mode (`ssh desktop .local/bin/mode` shows the mode) the dashboard already runs on the desktop's port 8002,
+which it shares with evalkit's. Open only a tunnel, in the background:
 
 ```bash
-ssh -tt -L 8003:127.0.0.1:8003 desktop 'cd ~/bench/gamekit && .venv/bin/gamekit dashboard'
+ssh -N -L 8003:127.0.0.1:8002 desktop
 ```
 
-If it says the address is in use, a dashboard already runs there: open only the tunnel, `ssh -N -L 8003:127.0.0.1:8003
-desktop`. Robin opens http://127.0.0.1:8003; you can read the same data as JSON:
+In any other mode, start one of your own on port 8003 (read-only). It runs until you stop it, so run it in the
+background. `-tt` makes it stop on the desktop too when you stop it here:
+
+```bash
+ssh -tt -L 8003:127.0.0.1:8003 desktop 'cd ~/bench/gamekit && .venv/bin/gamekit dashboard --port 8003'
+```
+
+Either way Robin opens http://127.0.0.1:8003 on the laptop; you can read the same data as JSON:
 
 | Path | Holds |
 |---|---|
